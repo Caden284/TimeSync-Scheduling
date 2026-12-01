@@ -43,6 +43,10 @@ export interface EngineEmployee {
   role?: string | null;
   isActive?: boolean | null;
   workerTypeId?: string | null;
+  // Fixed weekly shift (e.g. staff Mon–Fri 8:00–16:30). When set it replaces
+  // availability: tasks go inside it, and Auto-Schedule fills the rest of it
+  // with off-desk work so these people get their full contracted hours.
+  regularHours?: Record<string, { start: string; end: string } | undefined> | null;
   weeklyAvailability?: Record<string, { start: string; end: string } | undefined> | null;
 }
 
@@ -100,6 +104,7 @@ interface RuleParam { key: string; label: string; unit: string; defaultValue: nu
 export const RULE_PARAMS: Record<string, RuleParam> = {
   MAX_HOURS_DAY:        { key: 'hours', label: 'Max hours per day',            unit: 'hours', defaultValue: 12 },
   MAX_HOURS_WEEK:       { key: 'hours', label: 'Max hours per week',           unit: 'hours', defaultValue: 40 },
+  MIN_HOURS_WEEK:       { key: 'hours', label: 'Weekly hours target',          unit: 'hours', defaultValue: 40 },
   MIN_REST_BETWEEN:     { key: 'hours', label: 'Minimum rest between shifts',  unit: 'hours', defaultValue: 10 },
   MAX_CONSECUTIVE_DAYS: { key: 'days',  label: 'Max consecutive working days', unit: 'days',  defaultValue: 6 },
   MINIMIZE_OVERTIME:    { key: 'hours', label: 'Overtime starts after',        unit: 'hours', defaultValue: 40 },
@@ -167,8 +172,41 @@ export const isBreakShift = (ctx: Pick<EngineContext, 'taskTypes'>, shift: Pick<
   !!taskOf(ctx, shift)?.isBreak;
 
 // Hours that count toward daily/weekly limits; breaks don't.
+// Paid hours. Short breaks (under 30 minutes) are paid; meal breaks of 30
+// minutes or more are not.
 export function workHours(ctx: Pick<EngineContext, 'taskTypes'>, s: EngineShift): number {
-  return isBreakShift(ctx, s) ? 0 : shiftHours(s);
+  const h = shiftHours(s);
+  return isBreakShift(ctx, s) && h >= 0.5 ? 0 : h;
+}
+
+export function hasRegularHours(emp: Pick<EngineEmployee, 'regularHours'>): boolean {
+  return Object.values(emp.regularHours ?? {}).some(d => d?.start && d?.end);
+}
+
+// Paid hours of a regular shift: a day of 6 hours or more includes a
+// 30-minute unpaid meal break.
+export function regularDayHours(day?: { start: string; end: string } | null): number {
+  if (!day?.start || !day?.end) return 0;
+  let mins = toMinutes(day.end) - toMinutes(day.start);
+  if (mins <= 0) mins += 1440;
+  return (mins >= 360 ? mins - 30 : mins) / 60;
+}
+
+export function regularWeekHours(emp: Pick<EngineEmployee, 'regularHours'>): number {
+  return DOW_KEYS.reduce((sum, k) => sum + regularDayHours(emp.regularHours?.[k]), 0);
+}
+
+// The weekly hours someone should reach: the highest enabled "Weekly hours
+// target" rule that covers them (by worker type or role), or none.
+export function hoursTarget(emp: EngineEmployee, rules: EngineRule[]): number | null {
+  let target: number | null = null;
+  for (const r of rules) {
+    if (r.ruleType !== 'MIN_HOURS_WEEK' || !r.isEnabled) continue;
+    if (r.scopeRoles?.length && !r.scopeRoles.includes(emp.role ?? '')) continue;
+    if (r.scopeWorkerTypes?.length && !r.scopeWorkerTypes.includes(emp.workerTypeId ?? '')) continue;
+    target = Math.max(target ?? 0, ruleValue(r));
+  }
+  return target;
 }
 
 // Who may work a task: listed people always may; otherwise anyone of an
@@ -300,6 +338,9 @@ export function checkAssignment(shift: EngineShift, emp: EngineEmployee, ctx: En
     if (issue) out.push({ code: 'AVAILABILITY', severity: sev, message: issue, ruleName: availRule?.name });
   }
 
+  const off = offShiftIssue(shift, emp);
+  if (off) out.push({ code: 'OFF_SHIFT', severity: 'warn', message: off });
+
   for (const r of byType('MAX_HOURS_DAY')) {
     const limit = ruleValue(r);
     const total = mine.filter(s => s.date === shift.date).reduce((a, s) => a + workHours(ctx, s), 0) + hours;
@@ -364,6 +405,20 @@ export function checkAssignment(shift: EngineShift, emp: EngineEmployee, ctx: En
   return out;
 }
 
+// Outside someone's regular shift (only for people who have one).
+function offShiftIssue(shift: EngineShift, emp: EngineEmployee): string | null {
+  if (!hasRegularHours(emp)) return null;
+  const day = emp.regularHours?.[DOW_KEYS[dayOfWeek(shift.date)]];
+  if (!day?.start || !day?.end) return `Doesn't work ${DOW_NAMES[dayOfWeek(shift.date)]}.`;
+  const [start, end] = interval(shift);
+  const base = dayNumber(shift.date) * 1440;
+  const ws = base + toMinutes(day.start);
+  let we = base + toMinutes(day.end);
+  if (we <= ws) we += 1440;
+  if (start < ws || end > we) return `Outside their regular shift (${day.start}–${day.end}).`;
+  return null;
+}
+
 function availabilityIssue(shift: EngineShift, emp: EngineEmployee, ctx: EngineContext): string | null {
   const [start, end] = [toMinutes(shift.startTime), toMinutes(shift.endTime)];
   const override = ctx.overrides.find(o => o.employeeId === emp.id && o.date === shift.date);
@@ -375,6 +430,7 @@ function availabilityIssue(shift: EngineShift, emp: EngineEmployee, ctx: EngineC
     }
     return null;
   }
+  if (hasRegularHours(emp)) return null;                          // their regular shift decides (OFF_SHIFT)
   const avail = emp.weeklyAvailability;
   if (!avail || Object.keys(avail).length === 0) return null;   // never set → no constraint
   const day = avail[DOW_KEYS[dayOfWeek(shift.date)]];
@@ -411,6 +467,15 @@ export interface AutoFillResult {
   changes: { shiftId: string; employeeIds: string[]; employeeNames: string[]; added: string[] }[];
   unfilled: { shiftId: string; label: string; missing: number; reason: string }[];
   assignedCount: number;
+  // New shifts to create: off-desk work and lunch filling people's regular shifts.
+  created: EngineShift[];
+}
+
+export interface AutoFillOptions {
+  // Days whose regular shifts get filled with off-desk work (yyyy-MM-dd).
+  fillDates?: string[];
+  offDeskTaskId?: string | null;   // task for the off-desk blocks
+  lunchTaskId?: string | null;     // break task for the 30-minute meal break
 }
 
 // Greedy fill, earliest shifts first. For each open slot pick the eligible
@@ -421,7 +486,7 @@ export interface AutoFillResult {
 //   previous task ends (so pre-set days become continuous blocks instead of
 //   scattered hours).
 // Break slots go only to someone working right before or after the break.
-export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ctx: EngineContext): AutoFillResult {
+export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ctx: EngineContext, options: AutoFillOptions = {}): AutoFillResult {
   const work: IndexedContext = {
     ...ctx,
     shifts: ctx.shifts.map(s => ({ ...s, assignedEmployeeIds: [...s.assignedEmployeeIds], assignedEmployeeNames: [...(s.assignedEmployeeNames ?? [])] })),
@@ -435,7 +500,8 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
 
   const balanceWeekends = ctx.rules.some(r => r.ruleType === 'BALANCE_WEEKENDS' && r.isEnabled);
   const active = employees.filter(e => e.isActive !== false);
-  const result: AutoFillResult = { changes: [], unfilled: [], assignedCount: 0 };
+  const result: AutoFillResult = { changes: [], unfilled: [], assignedCount: 0, created: [] };
+  const targetOf = new Map(active.map(e => [e.id, hoursTarget(e, ctx.rules)]));
 
   // Who could ever do each slot (task eligibility only). Slots few people can
   // do go first among those starting together, and while they're open their
@@ -451,6 +517,7 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
   for (const s of ordered) if (!byId.has(s.id)) { work.shifts.push(s); byId.set(s.id, s); }
   for (const s of work.shifts) for (const id of s.assignedEmployeeIds) index(s, id);
   const changed = new Map<string, string[]>();
+  const lunches = fillRegularShifts(work, active, options, 'lunch');
 
   const restricted = ordered.filter(s => !isBreak(s) && eligible.get(s.id)! < active.length);
   const overlapping = (s: EngineShift) => {
@@ -461,6 +528,7 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
     .filter(o => o.assignedEmployeeIds.length < staffTarget(o, ctx.rules) && canDoTask(taskOf(ctx, o), emp))
     .reduce((sum, o) => sum + 400 / Math.max(1, eligible.get(o.id)!), 0);
 
+  let mealTaken = false;   // someone next to this meal break already has one today
   const score = (shift: EngineShift, emp: EngineEmployee, conflicts: Conflict[]): number | null => {
     const [start, end] = interval(shift);
     const sameDay = employeeShifts(work, emp.id).filter(s => s.date === shift.date);
@@ -471,6 +539,8 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
 
     if (isBreak(shift)) {
       if (!before && !after) return null;
+      // One meal break a day.
+      if (shiftHours(shift) >= 0.5 && sameDay.some(s => isBreak(s) && shiftHours(s) >= 0.5)) { mealTaken = true; return null; }
       const breaksToday = sameDay.filter(isBreak).length;
       // Someone working through the break, with the longest day and no break
       // yet, gets it first.
@@ -485,9 +555,16 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
       ? employeeShifts(work, emp.id).filter(s => [0, 6].includes(dayOfWeek(s.date))).length
       : 0;
     const preferred = shift.preferredEmployeeIds?.includes(emp.id) ? 500 : 0;
-    const flow = adjacent ? 150 : sameDay.length ? -100 : 0;   // continue a block; avoid split days
-    return conflicts.length * 1000 + weekHours(work, emp.id, shift.date) * 10 + dayHours * 8
-      + weekendLoad * 50 + scarcity(shift, emp) - preferred - flow;
+    // Coming back from their own break beats picking someone else up.
+    const returning = sameDay.some(s => isBreak(s) && interval(s)[1] === start);
+    const flow = returning ? 250 : adjacent ? 150 : sameDay.length ? -100 : 0;   // continue a block; avoid split days
+    const week = weekHours(work, emp.id, shift.date);
+    // Hourly people (no regular shift) below their weekly target go first:
+    // people with a regular shift are paid for those hours either way.
+    const target = targetOf.get(emp.id);
+    const toTarget = target && !hasRegularHours(emp) && week < target ? 300 + (target - week) * 20 : 0;
+    return conflicts.length * 1000 + week * 10 + dayHours * 8
+      + weekendLoad * 50 + scarcity(shift, emp) - preferred - flow - toTarget;
   };
 
   {
@@ -499,15 +576,20 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
         let best: { emp: EngineEmployee; score: number } | null = null;
         const blockers: Conflict[] = [];
         let offShift = false;   // someone could have taken this break but isn't working next to it
+        mealTaken = false;
         for (const emp of active) {
           const conflicts = checkAssignment(shift, emp, work);
           if (worstSeverity(conflicts) === 'block') { blockers.push(...conflicts.filter(c => c.severity === 'block')); continue; }
+          // Never schedule someone outside their regular shift automatically.
+          const off = conflicts.find(c => c.code === 'OFF_SHIFT');
+          if (off) { blockers.push({ ...off, severity: 'block' }); continue; }
           const value = score(shift, emp, conflicts.filter(c => c.code !== 'BREAK_NOT_ON_SHIFT'));
           if (value === null) { offShift = true; continue; }
           if (!best || value < best.score) best = { emp, score: value };
         }
         if (!best) {
-          lastReasons = offShift ? [{ code: 'BREAK_NOT_ON_SHIFT', severity: 'warn', message: '' }] : blockers;
+          lastReasons = mealTaken ? [{ code: 'MEAL_TAKEN', severity: 'warn', message: '' }]
+            : offShift ? [{ code: 'BREAK_NOT_ON_SHIFT', severity: 'warn', message: '' }] : blockers;
           break;
         }
         shift.assignedEmployeeIds.push(best.emp.id);
@@ -529,6 +611,9 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
     }
   }
 
+  result.created = [...lunches, ...fillRegularShifts(work, active, options, 'gaps')]
+    .sort((a, b) => interval(a)[0] - interval(b)[0]);
+
   for (const shift of ordered) {
     const added = changed.get(shift.id);
     if (added) {
@@ -541,6 +626,76 @@ export function autoFill(targets: EngineShift[], employees: EngineEmployee[], ct
     }
   }
   return result;
+}
+
+// For people with a regular shift: a 30-minute unpaid lunch near the middle of
+// any day of 6 hours or more (reserved before tasks are handed out, unless a
+// meal break is already scheduled), then off-desk work for whatever the tasks
+// leave, so they get their contracted hours. Days off (approved time off,
+// unavailable overrides) are skipped.
+function fillRegularShifts(work: EngineContext, people: EngineEmployee[], options: AutoFillOptions, phase: 'lunch' | 'gaps'): EngineShift[] {
+  const created: EngineShift[] = [];
+  const fmtTime = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  for (const emp of people) {
+    if (!hasRegularHours(emp)) continue;
+    const name = `${emp.firstName} ${emp.lastName}`.trim();
+    for (const date of options.fillDates ?? []) {
+      const day = emp.regularHours?.[DOW_KEYS[dayOfWeek(date)]];
+      if (!day?.start || !day?.end) continue;
+      if (work.timeOff.some(t => t.employeeId === emp.id && t.status === 'approved' && date >= t.startDate && date <= t.endDate)) continue;
+      if (work.overrides.some(o => o.employeeId === emp.id && o.date === date && !o.isAvailable)) continue;
+
+      const base = dayNumber(date) * 1440;
+      const ws = toMinutes(day.start);
+      let we = toMinutes(day.end);
+      if (we <= ws) we += 1440;
+      const busy = employeeShifts(work, emp.id)
+        .map(s => interval(s).map(m => m - base) as [number, number])
+        .filter(([a, b]) => a < we && b > ws)
+        .sort((x, y) => x[0] - y[0]);
+      const gapsOf = (taken: [number, number][]) => {
+        const gaps: [number, number][] = [];
+        let cursor = ws;
+        for (const [a, b] of taken) {
+          if (a > cursor) gaps.push([cursor, Math.min(a, we)]);
+          cursor = Math.max(cursor, b);
+        }
+        if (cursor < we) gaps.push([cursor, we]);
+        return gaps;
+      };
+
+      const add = (start: number, end: number, title: string, taskTypeId?: string | null) => {
+        const s: EngineShift = {
+          id: `new:${emp.id}:${date}:${start}`, date, startTime: fmtTime(start), endTime: fmtTime(end), title,
+          minStaff: 1, assignedEmployeeIds: [emp.id], assignedEmployeeNames: [name], taskTypeId: taskTypeId ?? null,
+        };
+        work.shifts.push(s);
+        const indexed = (work as IndexedContext).byEmployee;
+        if (indexed) indexed.set(emp.id, [...(indexed.get(emp.id) ?? []), s]);
+        created.push(s);
+        return [start, end] as [number, number];
+      };
+
+      const hasMeal = employeeShifts(work, emp.id).some(s => s.date === date && isBreakShift(work, s) && shiftHours(s) >= 0.5);
+      if (phase === 'lunch' && we - ws >= 360 && !hasMeal) {
+        const mid = (ws + we) / 2;
+        const fits = gapsOf(busy).filter(([a, b]) => b - a >= 30);
+        if (fits.length) {
+          const place = ([a, b]: [number, number]) => Math.min(Math.max(Math.round((mid - 15) / 30) * 30, a), b - 30);
+          const gap = fits.sort((x, y) => Math.abs(place(x) + 15 - mid) - Math.abs(place(y) + 15 - mid))[0];
+          const at = place(gap);
+          busy.push(add(at, at + 30, 'Lunch', options.lunchTaskId));
+          busy.sort((x, y) => x[0] - y[0]);
+        }
+      }
+      if (phase === 'gaps') {
+        for (const [a, b] of gapsOf(busy)) {
+          if (b - a >= 5) add(a, b, 'Off-desk work', options.offDeskTaskId);
+        }
+      }
+    }
+  }
+  return created.sort((a, b) => interval(a)[0] - interval(b)[0]);
 }
 
 function mostCommon(conflicts: Conflict[]): string | null {
@@ -560,6 +715,8 @@ function mostCommon(conflicts: Conflict[]): string | null {
     SHIFT_FULL: 'Shift reached its maximum staff.',
     MAX_STAFFING: 'Shift reached its maximum staff.',
     TASK_ELIGIBILITY: 'No one else is allowed to do this task.',
+    OFF_SHIFT: 'No one else is working then.',
+    MEAL_TAKEN: 'Everyone working then already has a meal break today (not needed).',
     BREAK_NOT_ON_SHIFT: 'No one is working right before or after this break.',
   };
   return labels[code] ?? conflicts.find(c => c.code === code)!.message;

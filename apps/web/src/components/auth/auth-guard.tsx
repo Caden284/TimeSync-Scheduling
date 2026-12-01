@@ -3,16 +3,20 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/auth-context';
-import type { UserRole } from '@/lib/auth';
+import { homeFor, type UserRole } from '@/lib/auth';
 
 interface AuthGuardProps {
   children: React.ReactNode;
   requiredRole?: UserRole;
 }
 
+// requiredRole 'admin': admins only. 'supervisor': admins and supervisors.
+// 'staff': anyone signed in.
 export function AuthGuard({ children, requiredRole = 'admin' }: AuthGuardProps) {
   const { user, profile, loading } = useAuth();
   const router = useRouter();
+  const role = profile?.role;
+  const allowed = requiredRole === 'staff' || role === 'admin' || (requiredRole === 'supervisor' && role === 'supervisor');
 
   useEffect(() => {
     if (loading) return;
@@ -20,9 +24,7 @@ export function AuthGuard({ children, requiredRole = 'admin' }: AuthGuardProps) 
       router.replace('/login');
       return;
     }
-    if (requiredRole === 'admin' && profile?.role !== 'admin') {
-      router.replace('/my-schedule');
-    }
+    if (profile && !allowed) router.replace(homeFor(role));
   }, [loading, user, profile, requiredRole]);
 
   if (loading) {
@@ -34,7 +36,7 @@ export function AuthGuard({ children, requiredRole = 'admin' }: AuthGuardProps) 
   }
 
   if (!user) return null;
-  if (requiredRole === 'admin' && profile?.role !== 'admin') return null;
+  if (!allowed) return null;
 
   return <>{children}</>;
 }

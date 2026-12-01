@@ -9,6 +9,8 @@ hospitals, restaurants, warehouses, and more.
 |---------|-------------|
 | Pre-set schedules | Each season has a weekly pattern of task slots (e.g. *Desk 8–9 AM, Mon–Fri, 2 people*). Slots may overlap. **Fill from pre-set** turns a week of the pattern into shifts. |
 | Worker types & tasks | Group people (Staff, Student, …) and limit tasks to certain worker types or named people. Breaks are tasks too. |
+| Regular shifts & hour targets | Staff have a fixed weekly shift (e.g. Mon–Fri 8:00–4:30). Auto-Schedule gives them tasks inside it, adds a 30-minute unpaid lunch, and fills the rest with off-desk work, so they get their full 40 hours. Students are capped (e.g. 20 h/week) and get open slots first until they reach their target. |
+| Supervisors | A Supervisor role (e.g. a student-worker supervisor) gets a Student Workers page: each student's week and hours, open slots students can take, and Auto-Schedule for students only. The database only lets supervisors add or remove students. |
 | Auto-Schedule | Assigns people to every open slot in a week: only eligible people, hard rules never broken, continuous blocks instead of scattered hours, each slot's usual people first, fair hours, and breaks for whoever works through them. Preview before saving. |
 | Rule engine | Daily/weekly hour caps, rest between days, consecutive days, overtime, staffing levels, availability, and time off — hard (block) or soft (warn), scoped by department or worker type. |
 | Calendar | Week, day, month, timeline, and per-person views; assign with live conflict checks; publish a week to make it visible to staff. |

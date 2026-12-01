@@ -4,7 +4,7 @@ import type { Shift, ShiftAssignment, EmployeeSummary } from '@/types';
 import { getShifts, getEmployees, getRules, getTimeOffInRange, getAvailabilityOverrides, getTaskTypes, getWorkerTypes } from './db';
 import { addDaysISO } from './dates';
 import { generateColor } from './utils';
-import { shiftHours, type EngineContext, type EngineEmployee, type EngineShift } from './rule-engine';
+import { shiftHours, workHours, type EngineContext, type EngineEmployee, type EngineShift, type EngineTaskType } from './rule-engine';
 
 // ── Database row → calendar Shift ────────────────────────────────────────────
 
@@ -96,6 +96,7 @@ export function toEngineEmployee(e: any): EngineEmployee {
     role: e.role,
     isActive: e.isActive,
     workerTypeId: e.workerTypeId ?? null,
+    regularHours: e.regularHours ?? null,
     weeklyAvailability: e.weeklyAvailability,
   };
 }
@@ -124,4 +125,22 @@ export async function loadSchedulingContext(orgId: string, from: string, to: str
     workerTypes,
   };
   return { ctx, employees, engineEmployees: employees.map(toEngineEmployee) };
+}
+
+// Paid hours a shift puts on the schedule: its paid length (meal breaks of 30
+// minutes or more are unpaid) times the people assigned to it.
+export function assignedPaidHours(s: any, taskTypes: EngineTaskType[]): number {
+  const people = (s.assignedEmployeeIds ?? []).length;
+  return people ? workHours({ taskTypes }, toEngineShift(s)) * people : 0;
+}
+
+// Paid hours per employee for shifts dated between `from` and `to`.
+export function hoursByEmployee(shifts: any[], taskTypes: EngineTaskType[], from: string, to: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of shifts) {
+    if (s.date < from || s.date > to) continue;
+    const h = workHours({ taskTypes }, toEngineShift(s));
+    for (const id of s.assignedEmployeeIds ?? []) out.set(id, (out.get(id) ?? 0) + h);
+  }
+  return out;
 }

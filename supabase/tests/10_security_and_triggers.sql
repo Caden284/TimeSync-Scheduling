@@ -36,7 +36,8 @@ end $$;
 insert into auth.users values
   ('00000000-0000-0000-0000-00000000000a', 'admin-a@test'),
   ('00000000-0000-0000-0000-00000000000b', 'admin-b@test'),
-  ('00000000-0000-0000-0000-00000000000c', 'staff-a@test');
+  ('00000000-0000-0000-0000-00000000000c', 'staff-a@test'),
+  ('00000000-0000-0000-0000-00000000000d', 'supervisor-a@test');
 
 -- ── Org A (admin A) and org B (admin B) ─────────────────────────────────────
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
@@ -112,6 +113,57 @@ update shifts set assigned_employee_ids = '{}', assigned_employee_names = '{}';
 select pg_temp.as_admin();
 select pg_temp.expect((select count(*) from notifications n join auth.users u on u.id = n.user_id
   where u.email = 'staff-a@test' and n.type in ('shift_drop_approved', 'shift_removed')) = 2, 'staff notified of approval and removal');
+
+-- ── Supervisors manage student workers only ─────────────────────────────────
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into employees (org_id, first_name, last_name, worker_type_id, regular_hours)
+  select org_id, 'Pat', 'Staff', (select id from worker_types where name = 'Staff'),
+         '{"mon": {"start": "08:00", "end": "16:30"}}'::jsonb
+  from user_profiles where user_id = auth.uid();
+insert into shifts (org_id, title, date, start_time, end_time)
+  select org_id, 'Draft desk', '2026-11-09', '09:00', '10:00' from user_profiles where user_id = auth.uid();
+insert into time_off_requests (org_id, employee_id, employee_name, leave_type, start_date, end_date, status)
+  select org_id, (select id from employees where first_name = 'Pat'), 'Pat Staff', 'Vacation', '2026-11-10', '2026-11-10', 'pending'
+  from user_profiles where user_id = auth.uid();
+insert into time_off_requests (org_id, employee_id, employee_name, leave_type, start_date, end_date, status)
+  select org_id, (select id from employees where first_name = 'Sam'), 'Sam Student', 'Personal', '2026-11-11', '2026-11-11', 'pending'
+  from user_profiles where user_id = auth.uid();
+select pg_temp.as_admin();
+insert into user_profiles (user_id, org_id, role, email)
+  select '00000000-0000-0000-0000-00000000000d', id, 'supervisor', 'supervisor-a@test' from organizations where name = 'Org A';
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect((select count(*) from shifts where title = 'Draft desk') = 1, 'supervisor sees draft shifts');
+select pg_temp.expect((select count(*) from employees) = 1 and (select first_name from employees) = 'Sam', 'supervisor sees only student records');
+select pg_temp.expect((select count(*) from time_off_requests) = 1, 'supervisor sees only student time off');
+select pg_temp.expect((select count(*) from scheduling_rules) > 0, 'supervisor reads rules');
+update shifts set assigned_employee_ids = array[(select id from employees where first_name = 'Sam')], assigned_employee_names = array['Sam Student']
+  where title = 'Draft desk';
+select pg_temp.expect((select cardinality(assigned_employee_ids) from shifts where title = 'Draft desk') = 1, 'supervisor assigns a student');
+update time_off_requests set status = 'approved';
+select pg_temp.expect((select status from time_off_requests) = 'approved', 'supervisor approves student time off');
+select pg_temp.expect_error($$ update shifts set start_time = '07:00' where title = 'Draft desk' $$, 'supervisor cannot change shift times');
+select pg_temp.expect_error($$ insert into shifts (org_id, date, start_time, end_time) select org_id, '2026-11-09', '08:00', '09:00' from user_profiles where user_id = auth.uid() $$, 'supervisor cannot create shifts');
+select pg_temp.expect_error($$ update user_profiles set role = 'admin' where user_id = auth.uid() returning 1/0 $$, 'supervisor cannot promote themselves');
+select pg_temp.as_admin();
+-- A staff member can't be added by a supervisor (checked as the supervisor with
+-- the staff id looked up by the test harness).
+select set_config('test.pat', (select id::text from employees where first_name = 'Pat'), false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect_error($$ update shifts set assigned_employee_ids = assigned_employee_ids || current_setting('test.pat')::uuid where title = 'Draft desk' $$,
+  'supervisor cannot assign staff');
+select pg_temp.as_admin();
+select pg_temp.expect((select (regular_hours->'mon'->>'start') from employees where first_name = 'Pat') = '08:00', 'regular hours stored');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into time_off_requests (org_id, employee_id, employee_name, leave_type, start_date, end_date, status)
+  select org_id, (select id from employees where first_name = 'Sam'), 'Sam Student', 'Personal', '2026-11-12', '2026-11-12', 'pending'
+  from user_profiles where user_id = auth.uid();
+insert into time_off_requests (org_id, employee_id, employee_name, leave_type, start_date, end_date, status)
+  select org_id, (select id from employees where first_name = 'Pat'), 'Pat Staff', 'Personal', '2026-11-12', '2026-11-12', 'pending'
+  from user_profiles where user_id = auth.uid();
+select pg_temp.as_admin();
+select pg_temp.expect((select count(*) from notifications n join auth.users u on u.id = n.user_id
+  where u.email = 'supervisor-a@test' and n.type = 'time_off_requested') = 1, 'supervisor notified of student (not staff) time off');
 
 -- ── Template shifts can't be generated twice ────────────────────────────────
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/auth-context';
+import { homeFor } from '@/lib/auth';
 
 export default function RootPage() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function RootPage() {
       router.replace('/login');
       return;
     }
-    router.replace(profile?.role === 'staff' ? '/my-schedule' : '/schedule');
+    router.replace(homeFor(profile?.role));
   }, [loading, user, profile]);
 
   return (

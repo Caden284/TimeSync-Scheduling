@@ -6,6 +6,8 @@ import { Topbar } from '@/components/layout/topbar';
 import { useAppStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { getShifts, getEmployees, getTimeOffRequests, getDepartments } from '@/lib/db';
+import { useOrgData } from '@/lib/org-data';
+import { assignedPaidHours, hoursByEmployee } from '@/lib/scheduling';
 import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell,
@@ -16,13 +18,6 @@ import { AuthGuard } from '@/components/auth/auth-guard';
 import { format, subWeeks, startOfWeek, endOfWeek, parseISO, addDays } from 'date-fns';
 
 const DEPT_COLORS = ['#6366f1', '#f97316', '#8b5cf6', '#06b6d4', '#22c55e', '#ec4899', '#14b8a6'];
-
-function shiftHours(start: string, end: string): number {
-  const [sh, sm] = start.split(':').map(Number);
-  const [eh, em] = end.split(':').map(Number);
-  const diff = (eh * 60 + em) - (sh * 60 + sm);
-  return Math.max(0, diff > 0 ? diff / 60 : (diff + 1440) / 60);
-}
 
 function fmtCurrency(n: number) {
   return n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${n.toFixed(0)}`;
@@ -50,6 +45,7 @@ export default function AnalyticsPage() {
   const [timeOff, setTimeOff] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const { taskTypes } = useOrgData();
 
   useEffect(() => {
     if (!profile?.orgId) return;
@@ -81,14 +77,16 @@ export default function AnalyticsPage() {
     ? employees.reduce((s, e) => s + (parseFloat(e.payRate ?? '0') || 0), 0) / employees.length
     : 0;
 
-  const totalScheduledHours = shifts
-    .filter(s => !s.isOpen)
-    .reduce((sum, s) => sum + shiftHours(s.startTime, s.endTime) * (s.minStaff ?? 1), 0);
+  // Paid hours of people actually assigned (unpaid lunches excluded).
+  const totalScheduledHours = shifts.reduce((sum, s) => sum + assignedPaidHours(s, taskTypes), 0);
 
   const estimatedLaborCost = totalScheduledHours * avgPayRate;
 
-  const avgHoursPerEmployee = employees.length > 0
-    ? (totalScheduledHours / employees.length).toFixed(1)
+  // This week's paid hours per scheduled employee.
+  const thisWeek = { start: format(startOfWeek(new Date(), { weekStartsOn: 0 }), 'yyyy-MM-dd'), end: format(endOfWeek(new Date(), { weekStartsOn: 0 }), 'yyyy-MM-dd') };
+  const weekHoursByPerson = hoursByEmployee(shifts, taskTypes, thisWeek.start, thisWeek.end);
+  const avgHoursPerEmployee = weekHoursByPerson.size > 0
+    ? ([...weekHoursByPerson.values()].reduce((a, b) => a + b, 0) / weekHoursByPerson.size).toFixed(1)
     : '0';
 
   const pendingTimeOff = timeOff.filter(r => r.status === 'pending').length;
@@ -100,8 +98,7 @@ export default function AnalyticsPage() {
     const ws = format(weekStart, 'yyyy-MM-dd');
     const we = format(weekEnd,   'yyyy-MM-dd');
     const weekShifts = shifts.filter(s => s.date >= ws && s.date <= we);
-    const hours = weekShifts.filter(s => !s.isOpen)
-      .reduce((sum, s) => sum + shiftHours(s.startTime, s.endTime) * (s.minStaff ?? 1), 0);
+    const hours = weekShifts.reduce((sum, s) => sum + assignedPaidHours(s, taskTypes), 0);
     const cost = hours * avgPayRate;
     return {
       week: format(weekStart, 'MMM d'),
@@ -114,10 +111,10 @@ export default function AnalyticsPage() {
 
   // ── Department breakdown ─────────────────────────────────────────────────────
   const deptMap: Record<string, { name: string; shifts: number; hours: number; cost: number }> = {};
-  for (const s of shifts.filter(s => !s.isOpen)) {
+  for (const s of shifts.filter(s => (s.assignedEmployeeIds ?? []).length)) {
     const key = s.departmentName ?? 'Unassigned';
     if (!deptMap[key]) deptMap[key] = { name: key, shifts: 0, hours: 0, cost: 0 };
-    const h = shiftHours(s.startTime, s.endTime) * (s.minStaff ?? 1);
+    const h = assignedPaidHours(s, taskTypes);
     deptMap[key].shifts += 1;
     deptMap[key].hours  += h;
     deptMap[key].cost   += h * avgPayRate;

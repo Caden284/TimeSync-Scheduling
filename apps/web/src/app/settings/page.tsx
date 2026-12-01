@@ -264,7 +264,7 @@ function UsersSection() {
 
   const linkedIds = new Set(users.map(u => u.employeeId).filter(Boolean));
 
-  async function change(user: any, patch: { role?: 'admin' | 'staff'; employeeId?: string | null }) {
+  async function change(user: any, patch: { role?: 'admin' | 'supervisor' | 'staff'; employeeId?: string | null }) {
     setSaving(user.id);
     try {
       const updated = await updateUserProfile(user.id, patch);
@@ -298,9 +298,10 @@ function UsersSection() {
                     <p className="text-sm font-medium text-gray-900">{`${u.firstName} ${u.lastName}`.trim() || u.email}{isMe && <span className="text-gray-400 font-normal"> (you)</span>}</p>
                     <p className="text-xs text-gray-500">{u.email}</p>
                   </div>
-                  <select value={u.role} disabled={isMe || saving === u.id} onChange={e => change(u, { role: e.target.value as 'admin' | 'staff' })}
+                  <select value={u.role} disabled={isMe || saving === u.id} onChange={e => change(u, { role: e.target.value as 'admin' | 'supervisor' | 'staff' })}
                     aria-label={`Role for ${u.email}`} className={cn(inputCls, 'w-auto py-1.5 text-xs')}>
                     <option value="admin">Admin</option>
+                    <option value="supervisor">Supervisor (students)</option>
                     <option value="staff">Staff</option>
                   </select>
                   <select value={u.employeeId ?? ''} disabled={saving === u.id} onChange={e => change(u, { employeeId: e.target.value || null })}
@@ -340,9 +341,9 @@ function InviteUserForm({ employees, onCreated }: { employees: any[]; onCreated:
     setStatus('saving'); setErrMsg('');
     try {
       const link = form.employee === NEW_EMPLOYEE
-        ? { createEmployee: form.role === 'staff' }
+        ? { createEmployee: form.role !== 'admin' }
         : { employeeId: form.employee };
-      await inviteUser(form.email, form.password, form.firstName, form.lastName, form.role as 'admin' | 'staff', link);
+      await inviteUser(form.email, form.password, form.firstName, form.lastName, form.role as 'admin' | 'supervisor' | 'staff', link);
       setStatus('done');
       setForm({ firstName: '', lastName: '', email: '', password: '', role: 'staff', employee: NEW_EMPLOYEE });
       onCreated();
@@ -360,12 +361,13 @@ function InviteUserForm({ employees, onCreated }: { employees: any[]; onCreated:
         <Field label="Role">
           <select value={form.role} onChange={e => update('role', e.target.value)} className={inputCls}>
             <option value="staff">Staff (own schedule + time off)</option>
+            <option value="supervisor">Supervisor (manages student workers)</option>
             <option value="admin">Admin (full access)</option>
           </select>
         </Field>
         <Field label="Employee record">
           <select value={form.employee} onChange={e => pickEmployee(e.target.value)} className={inputCls}>
-            <option value={NEW_EMPLOYEE}>{form.role === 'staff' ? 'Create a new employee' : 'None'}</option>
+            <option value={NEW_EMPLOYEE}>{form.role !== 'admin' ? 'Create a new employee' : 'None'}</option>
             {employees.map(emp => <option key={emp.id} value={emp.id}>{emp.firstName} {emp.lastName}</option>)}
           </select>
         </Field>

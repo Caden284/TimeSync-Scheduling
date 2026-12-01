@@ -7,17 +7,13 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { getEmployees, getShifts, getTimeOffRequests, getDepartments } from '@/lib/db';
+import { useOrgData } from '@/lib/org-data';
+import { assignedPaidHours, hoursByEmployee } from '@/lib/scheduling';
+import { regularWeekHours } from '@/lib/rule-engine';
 import { Download, FileText, BarChart3, Users, Clock, Shield, TrendingUp, AlertCircle } from 'lucide-react';
 import { CopilotPanel } from '@/components/copilot/copilot-panel';
 import { AuthGuard } from '@/components/auth/auth-guard';
 import { format, subWeeks, startOfWeek, endOfWeek, addDays } from 'date-fns';
-
-function shiftHours(start: string, end: string): number {
-  const [sh, sm] = start.split(':').map(Number);
-  const [eh, em] = end.split(':').map(Number);
-  const diff = (eh * 60 + em) - (sh * 60 + sm);
-  return Math.max(0, diff > 0 ? diff / 60 : (diff + 1440) / 60);
-}
 
 function downloadCSV(filename: string, headers: string[], rows: string[][]) {
   const content = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -31,6 +27,7 @@ function downloadCSV(filename: string, headers: string[], rows: string[][]) {
 export default function ReportsPage() {
   const { copilotOpen, addToast } = useAppStore();
   const { profile } = useAuth();
+  const { taskTypes, workerTypes } = useOrgData();
   const [generating, setGenerating] = useState<string | null>(null);
   const [employees, setEmployees] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
@@ -73,30 +70,35 @@ export default function ReportsPage() {
       const today = format(new Date(), 'yyyy-MM-dd');
 
       if (reportId === 'scheduled-hours') {
-        // Per-employee scheduled hours
-        const empHours: Record<string, { name: string; dept: string; type: string; payRate: string; hours: number }> = {};
-        for (const e of employees) {
-          empHours[e.id] = {
-            name: `${e.firstName} ${e.lastName}`,
-            dept: e.departmentName ?? '',
-            type: (e.employmentType ?? '').replace('_', '-'),
-            payRate: e.payRate ? `$${parseFloat(e.payRate).toFixed(2)}` : '—',
-            hours: 0,
-          };
-        }
-        // Shifts don't store individual assignments yet — show by dept
-        const rows = Object.values(empHours).map(e => [e.name, e.dept, e.type, e.payRate, String(e.hours)]);
+        // Paid hours per person (unpaid lunches excluded) this week and last week.
+        const range = (weeksAgo: number) => ({
+          start: format(startOfWeek(subWeeks(new Date(), weeksAgo), { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+          end: format(endOfWeek(subWeeks(new Date(), weeksAgo), { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+        });
+        const [thisWeek, lastWeek] = [range(0), range(1)];
+        const now = hoursByEmployee(shifts, taskTypes, thisWeek.start, thisWeek.end);
+        const before = hoursByEmployee(shifts, taskTypes, lastWeek.start, lastWeek.end);
+        const rows = employees.map(e => [
+          `${e.firstName} ${e.lastName}`,
+          workerTypes.find(w => w.id === e.workerTypeId)?.name ?? '',
+          e.departmentName ?? '',
+          (e.employmentType ?? '').replace('_', '-'),
+          e.payRate ? `$${parseFloat(e.payRate).toFixed(2)}` : '—',
+          regularWeekHours(e) ? regularWeekHours(e).toFixed(2) : '',
+          (now.get(e.id) ?? 0).toFixed(2),
+          (before.get(e.id) ?? 0).toFixed(2),
+        ]);
         downloadCSV(`scheduled-hours-${today}.csv`,
-          ['Employee', 'Department', 'Employment Type', 'Pay Rate', 'Scheduled Hours'],
-          rows.length > 0 ? rows : [['No employees', '', '', '', '']]);
+          ['Employee', 'Worker Type', 'Department', 'Employment Type', 'Pay Rate', 'Regular Shift Hours', `Week of ${thisWeek.start}`, `Week of ${lastWeek.start}`],
+          rows.length > 0 ? rows : [['No employees', '', '', '', '', '', '', '']]);
 
       } else if (reportId === 'labor-cost') {
         // Department-level cost breakdown
         const deptMap: Record<string, { name: string; shifts: number; hours: number; cost: number }> = {};
-        for (const s of shifts.filter(s => !s.isOpen)) {
+        for (const s of shifts.filter(s => (s.assignedEmployeeIds ?? []).length)) {
           const key = s.departmentName ?? 'Unassigned';
           if (!deptMap[key]) deptMap[key] = { name: key, shifts: 0, hours: 0, cost: 0 };
-          const h = shiftHours(s.startTime, s.endTime) * (s.minStaff ?? 1);
+          const h = assignedPaidHours(s, taskTypes);
           deptMap[key].shifts += 1;
           deptMap[key].hours  += h;
           deptMap[key].cost   += h * avgPayRate;
@@ -182,7 +184,7 @@ export default function ReportsPage() {
       id: 'scheduled-hours',
       icon: <Clock size={18} className="text-blue-600" />,
       title: 'Scheduled Hours',
-      description: 'All employees with employment type and pay rate. Hours will populate once shift assignments are tracked.',
+      description: 'Paid hours per person for this week and last week, with worker type, regular shift hours, and pay rate.',
       format: 'CSV',
       count: `${employees.length} employees`,
     },

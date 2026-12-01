@@ -33,7 +33,7 @@ export interface Caller {
   client: SupabaseClient;   // queries run as the caller, so RLS applies
   user: User;
   orgId: string;
-  role: 'admin' | 'staff';
+  role: 'admin' | 'supervisor' | 'staff';
 }
 
 // Resolves the signed-in user from the `Authorization: Bearer <access token>`

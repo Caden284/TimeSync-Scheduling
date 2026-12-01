@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  autoFill, checkAssignment, weekHours,
+  autoFill, checkAssignment, weekHours, regularWeekHours,
   type EngineContext, type EngineEmployee, type EngineRule, type EngineShift, type EngineTaskType,
 } from './rule-engine';
 
@@ -71,10 +71,11 @@ describe('back-to-back tasks', () => {
 });
 
 describe('breaks', () => {
-  it("don't count toward hour limits", () => {
+  it('short breaks are paid; meal breaks of 30 minutes or more are not', () => {
     const a = shift('2026-10-26', '09:00', '13:00', { assignedEmployeeIds: ['pat'] });
     const br = shift('2026-10-26', '13:00', '13:15', { taskTypeId: 'brk', assignedEmployeeIds: ['pat'] });
-    expect(weekHours(ctx([a, br]), 'pat', '2026-10-26')).toBe(4);
+    const meal = shift('2026-10-26', '13:15', '13:45', { taskTypeId: 'brk', assignedEmployeeIds: ['pat'] });
+    expect(weekHours(ctx([a, br, meal]), 'pat', '2026-10-26')).toBe(4.25);
   });
 
   it('warn when the person is not working next to the break', () => {
@@ -169,5 +170,58 @@ describe('existing rules', () => {
     const b = shift('2026-10-26', '16:00', '20:00');
     const c = checkAssignment(b, emp('pat', STAFF), ctx([a, b], [rule('MAX_HOURS_DAY', 'hard', { hours: 10 })]));
     expect(c.map(x => x.code)).toEqual(['MAX_HOURS_DAY']);
+  });
+});
+
+describe('regular shifts and weekly targets', () => {
+  const dayShift = { mon: { start: '08:00', end: '16:30' }, tue: { start: '08:00', end: '16:30' }, wed: { start: '08:00', end: '16:30' }, thu: { start: '08:00', end: '16:30' }, fri: { start: '08:00', end: '16:30' } };
+  const week = ['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30'];
+  const target = (hours: number, workerType: string) => rule('MIN_HOURS_WEEK', 'soft', { hours }, { scopeWorkerTypes: [workerType] });
+
+  it('counts an 8:00–16:30 week as 40 paid hours', () => {
+    expect(regularWeekHours({ regularHours: dayShift })).toBe(40);
+  });
+
+  it('keeps staff inside their regular shift', () => {
+    const late = shift('2026-10-26', '18:00', '19:00');
+    const c = checkAssignment(late, emp('cory', STAFF, { regularHours: dayShift }), ctx([late]));
+    expect(c.map(x => x.code)).toEqual(['OFF_SHIFT']);
+    const res = autoFill([late], [emp('cory', STAFF, { regularHours: dayShift })], ctx([late]));
+    expect(res.unfilled[0].reason).toBe('No one else is working then.');
+  });
+
+  it('fills the rest of a regular shift with off-desk work and a lunch, reaching 40 hours', () => {
+    const desk = shift('2026-10-26', '09:00', '11:00', { taskTypeId: 'desk' });
+    const cory = emp('cory', STAFF, { regularHours: dayShift });
+    const c = ctx([desk]);
+    const res = autoFill([desk], [cory], c, { fillDates: week, offDeskTaskId: 'off', lunchTaskId: 'brk' });
+    expect(res.changes[0].employeeIds).toEqual(['cory']);
+    const monday = res.created.filter(s => s.date === '2026-10-26').map(s => `${s.title} ${s.startTime}-${s.endTime}`);
+    expect(monday).toEqual(['Off-desk work 08:00-09:00', 'Off-desk work 11:00-12:00', 'Lunch 12:00-12:30', 'Off-desk work 12:30-16:30']);
+    const all = [desk, ...res.created];
+    desk.assignedEmployeeIds = ['cory'];
+    expect(weekHours({ ...c, shifts: all }, 'cory', '2026-10-26')).toBe(40);
+  });
+
+  it('uses a scheduled meal break instead of adding a lunch, and skips days off', () => {
+    const meal = shift('2026-10-27', '12:00', '12:30', { taskTypeId: 'brk', assignedEmployeeIds: ['cory'] });
+    const c: EngineContext = { ...ctx([meal]), timeOff: [{ employeeId: 'cory', startDate: '2026-10-28', endDate: '2026-10-28', status: 'approved' }] };
+    const res = autoFill([], [emp('cory', STAFF, { regularHours: dayShift })], c, { fillDates: week });
+    expect(res.created.filter(s => s.date === '2026-10-27' && s.title === 'Lunch')).toEqual([]);
+    expect(res.created.filter(s => s.date === '2026-10-28')).toEqual([]);
+  });
+
+  it('gives open slots to students below their target before staff', () => {
+    const slots = [shift('2026-10-26', '09:00', '10:00'), shift('2026-10-26', '10:00', '11:00')];
+    const people = [emp('cory', STAFF, { regularHours: dayShift }), emp('sam', STUDENT)];
+    const res = autoFill(slots, people, ctx(slots, [target(40, STAFF), target(20, STUDENT)]));
+    expect(res.changes.map(c => c.employeeIds[0])).toEqual(['sam', 'sam']);
+  });
+
+  it('never puts a student over the 20-hour cap', () => {
+    const slots = Array.from({ length: 30 }, (_, i) => shift(['2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31'][i % 7], `${String(8 + Math.floor(i / 7)).padStart(2, '0')}:00`, `${String(9 + Math.floor(i / 7)).padStart(2, '0')}:00`));
+    const cap = rule('MAX_HOURS_WEEK', 'hard', { hours: 20 }, { scopeWorkerTypes: [STUDENT] });
+    const res = autoFill(slots, [emp('sam', STUDENT)], ctx(slots, [cap, target(20, STUDENT)]));
+    expect(res.assignedCount).toBe(20);
   });
 });

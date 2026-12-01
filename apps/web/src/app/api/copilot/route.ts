@@ -2,10 +2,10 @@ import Anthropic from '@anthropic-ai/sdk';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { requireCaller, jsonError, type Caller } from '@/lib/supabase-server';
-import { weekRange } from '@/lib/dates';
+import { addDaysISO, weekRange } from '@/lib/dates';
 import { getShift, label, loadEngine, loadTypes, q, shiftsBetween, toEmployee, toRule, toShift, writeAssignments } from '@/lib/engine-server';
 import {
-  autoFill, checkAssignment, eligibilityLabel, worstSeverity, staffTarget, shiftHours, weekHours, isRuleEnforced, ruleValue, RULE_PARAMS,
+  autoFill, checkAssignment, hoursTarget, workHours, eligibilityLabel, worstSeverity, staffTarget, shiftHours, weekHours, isRuleEnforced, ruleValue, RULE_PARAMS,
   type EngineShift,
 } from '@/lib/rule-engine';
 
@@ -47,23 +47,46 @@ async function toolListEmployees(caller: Caller) {
 
 // Same planner as the Schedule page's Auto-Schedule button, then saved.
 async function toolAutoScheduleWeek(caller: Caller, { weekStart }: { weekStart: string }) {
+  if (caller.role !== 'admin') return { success: false, message: 'Only admins can auto-schedule a whole week.' };
   const week = weekRange(weekStart);
   const { ctx, employees } = await loadEngine(caller, week.start, week.end);
-  const targets = ctx.shifts.filter(s => s.date >= week.start && s.date <= week.end &&
+  const taskId = async (name: string, isBreak: boolean) => ctx.taskTypes?.find(t => t.name === name)?.id
+    ?? (await q<{ id: string }>(caller.client.from('task_types').insert({
+      org_id: caller.orgId, name, is_break: isBreak, color: isBreak ? '#fbbf24' : '#94a3b8',
+    }).select('id').single())).id;
+  const filler = (s: EngineShift) => s.title === 'Off-desk work' || s.title === 'Lunch';
+  const targets = ctx.shifts.filter(s => s.date >= week.start && s.date <= week.end && !filler(s) &&
     s.assignedEmployeeIds.length < staffTarget(s, ctx.rules));
-  const plan = autoFill(targets, employees, ctx);
+  const dates = Array.from({ length: 7 }, (_, i) => addDaysISO(week.start, i));
+  const [offId, lunchId] = [await taskId('Off-desk work', false), await taskId('Lunch', true)];
+  const plan = autoFill(targets, employees, ctx, { fillDates: dates, offDeskTaskId: offId, lunchTaskId: lunchId });
   const byId = new Map(ctx.shifts.map(s => [s.id, s]));
   for (let i = 0; i < plan.changes.length; i += 20) {
     await Promise.all(plan.changes.slice(i, i + 20).map(c =>
       writeAssignments(caller, byId.get(c.shiftId)!, c.employeeIds, c.employeeNames)));
   }
+  for (let i = 0; i < plan.created.length; i += 500) {
+    await q(caller.client.from('shifts').insert(plan.created.slice(i, i + 500).map(s => ({
+      org_id: caller.orgId, title: s.title, date: s.date, start_time: s.startTime, end_time: s.endTime,
+      task_type_id: s.title === 'Lunch' ? lunchId : offId, color: s.title === 'Lunch' ? '#fbbf24' : '#94a3b8',
+      shift_type: 'fixed', status: 'scheduled', is_open: false, min_staff: 1,
+      assigned_employee_ids: s.assignedEmployeeIds, assigned_employee_names: s.assignedEmployeeNames,
+    }))).select('id'));
+  }
   const names = new Map(employees.map(e => [e.id, `${e.firstName} ${e.lastName}`]));
+  const all = [...ctx.shifts.map(s => byId.get(s.id)!), ...plan.created];
+  const changed = new Map(plan.changes.map(c => [c.shiftId, c.employeeIds]));
+  const hours = new Map<string, number>();
+  for (const s of all) if (s.date >= week.start && s.date <= week.end)
+    for (const id of changed.get(s.id) ?? s.assignedEmployeeIds) hours.set(id, (hours.get(id) ?? 0) + workHours(ctx, s));
   return {
-    success: true, changed: plan.changes.length > 0,
+    success: true, changed: plan.changes.length + plan.created.length > 0,
     week: `${week.start} to ${week.end}`,
     slotsChecked: targets.length,
     peopleAssigned: plan.assignedCount,
-    assignments: plan.changes.slice(0, 40).map(c => `${label(byId.get(c.shiftId)!)} → ${c.added.map(id => names.get(id)).join(', ')}`),
+    offDeskAndLunchBlocksAdded: plan.created.length,
+    hoursPerPerson: employees.map(e => `${names.get(e.id)}: ${(hours.get(e.id) ?? 0).toFixed(2)}h${hoursTarget(e, ctx.rules) ? ` (target ${hoursTarget(e, ctx.rules)})` : ''}`),
+    assignments: plan.changes.slice(0, 30).map(c => `${label(byId.get(c.shiftId)!)} → ${c.added.map(id => names.get(id)).join(', ')}`),
     stillOpen: plan.unfilled.slice(0, 40).map(u => `${u.label}: needs ${u.missing} (${u.reason})`),
     stillOpenCount: plan.unfilled.length,
   };

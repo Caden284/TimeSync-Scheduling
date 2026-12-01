@@ -4,6 +4,7 @@ import { useState, FormEvent, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/auth-context';
+import { homeFor } from '@/lib/auth';
 import { Zap, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
@@ -13,7 +14,7 @@ export default function LoginPage() {
   // Already signed in — redirect immediately
   useEffect(() => {
     if (!loading && user) {
-      router.replace(profile?.role === 'staff' ? '/my-schedule' : '/schedule');
+      router.replace(homeFor(profile?.role));
     }
   }, [loading, user, profile]);
 
@@ -29,7 +30,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const signedIn = await login(email, password);
-      router.replace(signedIn?.role === 'staff' ? '/my-schedule' : '/schedule');
+      router.replace(homeFor(signedIn?.role));
     } catch (err: any) {
       setError(err?.message ?? 'Invalid email or password.');
     } finally {

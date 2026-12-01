@@ -4,6 +4,7 @@ import { Menu, Sparkles } from 'lucide-react';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/store';
+import { useAuth } from '@/context/auth-context';
 import { cn } from '@/lib/utils';
 
 interface TopbarProps {
@@ -14,6 +15,7 @@ interface TopbarProps {
 
 export function Topbar({ title, subtitle, actions }: TopbarProps) {
   const { toggleCopilot, copilotOpen, mobileNavOpen, setMobileNavOpen } = useAppStore();
+  const { profile } = useAuth();
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 sm:gap-4 border-b border-gray-200 bg-white/95 backdrop-blur-sm px-3 sm:px-6">
@@ -26,7 +28,7 @@ export function Topbar({ title, subtitle, actions }: TopbarProps) {
         {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
       </div>
 
-      <Button
+      {profile?.role === 'admin' && <Button
         variant="ai"
         size="sm"
         onClick={toggleCopilot}
@@ -36,7 +38,7 @@ export function Topbar({ title, subtitle, actions }: TopbarProps) {
         aria-pressed={copilotOpen}
       >
         <span className="hidden sm:inline">Copilot</span>
-      </Button>
+      </Button>}
 
       <NotificationBell />
 
