@@ -393,10 +393,10 @@ export default function SchedulePage() {
           weekEnd={week.end}
           weekLabel={weekLabel}
           onClose={() => setShowAutoSchedule(false)}
-          onApplied={rows => {
-            rows.forEach(r => updateCachedShift(r.id, rowToShift(r)));
+          onApplied={() => {
             setShowAutoSchedule(false);
-            addToast({ type: 'success', title: 'Schedule filled', message: `Updated ${rows.length} shift${rows.length === 1 ? '' : 's'}.` });
+            refreshRange();
+            addToast({ type: 'success', title: 'Schedule saved', message: 'Review it, then publish the week when it looks right.' });
           }}
         />
       )}

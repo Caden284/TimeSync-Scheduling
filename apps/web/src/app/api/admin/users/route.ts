@@ -8,7 +8,7 @@ const InviteSchema = z.object({
   password:   z.string().min(8, 'Password must be at least 8 characters.'),
   firstName:  z.string().trim().min(1).max(60),
   lastName:   z.string().trim().min(1).max(60),
-  role:       z.enum(['admin', 'staff']),
+  role:       z.enum(['admin', 'supervisor', 'staff']),
   employeeId: z.string().uuid().optional(),
   // Create a matching employee record and link it (staff who aren't on the roster yet).
   createEmployee: z.boolean().optional(),

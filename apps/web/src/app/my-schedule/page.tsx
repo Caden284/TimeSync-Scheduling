@@ -15,6 +15,8 @@ import { NotificationBell } from '@/components/notifications/notification-bell';
 import { Modal, inputCls, labelCls } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useOrgData } from '@/lib/org-data';
+import { hoursByEmployee } from '@/lib/scheduling';
 import type { WeeklyAvailability } from '@/types';
 
 const DAY_KEYS: (keyof WeeklyAvailability)[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -27,6 +29,7 @@ const STATUS_STYLE: Record<string, string> = {
 export default function MySchedulePage() {
   const { user, profile, logout, loading } = useAuth();
   const router = useRouter();
+  const { taskTypes } = useOrgData();
   const [weekBase, setWeekBase] = useState(todayISO());
   const [shifts, setShifts] = useState<any[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -74,13 +77,8 @@ export default function MySchedulePage() {
   }
 
   const days = Array.from({ length: 7 }, (_, i) => addDaysISO(week.start, i));
-  const totalHours = shifts.reduce((sum, s) => {
-    const [sh, sm] = s.startTime.split(':').map(Number);
-    const [eh, em] = s.endTime.split(':').map(Number);
-    let mins = eh * 60 + em - (sh * 60 + sm);
-    if (mins <= 0) mins += 1440;
-    return sum + mins / 60;
-  }, 0);
+  // Paid hours: unpaid meal breaks don't count.
+  const totalHours = employeeId ? hoursByEmployee(shifts, taskTypes, week.start, week.end).get(employeeId) ?? 0 : 0;
   const today = todayISO();
   const upcomingRequests = requests.filter(r => r.endDate >= today);
 
@@ -97,10 +95,10 @@ export default function MySchedulePage() {
           </div>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
-          {profile?.role === 'admin' && (
-            <button onClick={() => router.push('/schedule')}
+          {(profile?.role === 'admin' || profile?.role === 'supervisor') && (
+            <button onClick={() => router.push(profile.role === 'admin' ? '/schedule' : '/students')}
               className="hidden sm:block rounded-lg px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-gray-800">
-              Admin view
+              {profile.role === 'admin' ? 'Admin view' : 'Student workers'}
             </button>
           )}
           <NotificationBell tone="dark" />

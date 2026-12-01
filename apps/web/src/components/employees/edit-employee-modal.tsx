@@ -8,6 +8,7 @@ import { updateEmployee, deactivateEmployee, updateEmployeeAvailability } from '
 import { useOrgData } from '@/lib/org-data';
 import { cn } from '@/lib/utils';
 import type { WeeklyAvailability } from '@/types';
+import { RegularShiftEditor, type RegularHours } from './regular-shift-editor';
 
 interface Props { employee: any; onClose: () => void; onSaved: (emp: any) => void; onDeleted: (id: string) => void; }
 
@@ -35,7 +36,8 @@ function parseAvailability(raw?: Partial<WeeklyAvailability> | null): WeeklyAvai
 
 export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Props) {
   const { departments, workerTypes } = useOrgData();
-  const [tab, setTab] = useState<'info' | 'availability'>('info');
+  const [tab, setTab] = useState<'info' | 'shift' | 'availability'>('info');
+  const [regular, setRegular] = useState<RegularHours>(employee.regularHours ?? {});
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
@@ -82,9 +84,11 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
         employmentType: form.employmentType,
         payRate,
         ...(workerTypes.length ? { workerTypeId: form.workerTypeId || null } : {}),
+        // Only sent when changed, so saving works before the regular-shifts migration.
+        ...(JSON.stringify(regular) !== JSON.stringify(employee.regularHours ?? {}) ? { regularHours: regular } : {}),
       });
       await updateEmployeeAvailability(empId, avail);
-      onSaved({ ...employee, ...form, workerTypeId: form.workerTypeId || null, departmentName: dept?.name ?? null, payRate, weeklyAvailability: avail });
+      onSaved({ ...employee, ...form, workerTypeId: form.workerTypeId || null, departmentName: dept?.name ?? null, payRate, weeklyAvailability: avail, regularHours: regular });
       onClose();
     } catch (e: any) { setError(e?.message ?? 'Save failed.'); }
     finally { setSaving(false); }
@@ -125,7 +129,7 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
 
       {/* Tab bar */}
       <div className="flex gap-1 mb-4 border-b border-gray-100 -mt-1">
-        {(['info', 'availability'] as const).map(t => (
+        {(['info', 'shift', 'availability'] as const).map(t => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -134,12 +138,14 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
               tab === t ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             )}
           >
-            {t === 'info' ? 'Profile' : 'Availability'}
+            {t === 'info' ? 'Profile' : t === 'shift' ? 'Regular shift' : 'Availability'}
           </button>
         ))}
       </div>
 
       {error && <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2 mb-3">{error}</p>}
+
+      {tab === 'shift' && <RegularShiftEditor value={regular} onChange={setRegular} />}
 
       {tab === 'info' && (
         <div className="space-y-4">
@@ -185,6 +191,11 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
         </div>
       )}
 
+      {tab === 'availability' && Object.keys(regular).length > 0 && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          This person has a regular shift, so Auto-Schedule uses that instead of availability.
+        </p>
+      )}
       {tab === 'availability' && (
         <div className="space-y-1">
           <p className="text-xs text-gray-500 mb-3">Set recurring weekly availability. Toggle a day off to mark it as unavailable.</p>

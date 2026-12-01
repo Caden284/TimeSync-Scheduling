@@ -12,6 +12,7 @@ interface Props { onClose: () => void; onSaved: (rule: any) => void; }
 // Only rule types the rule engine actually checks (lib/rule-engine.ts).
 const RULE_TYPES = [
   { value: 'MAX_HOURS_WEEK',       label: 'Max hours per week',            group: 'Hours',    desc: 'Caps each person\'s scheduled hours in a Sunday–Saturday week.' },
+  { value: 'MIN_HOURS_WEEK',       label: 'Weekly hours target',           group: 'Hours',    desc: 'Hours each person should reach in a week. People with a regular shift get it filled with off-desk work; hourly workers (e.g. students) below it get open slots first. Pair it with a max-hours rule to cap them.' },
   { value: 'MAX_HOURS_DAY',        label: 'Max hours per day',             group: 'Hours',    desc: 'Caps each person\'s scheduled hours in a single day.' },
   { value: 'MIN_REST_BETWEEN',     label: 'Minimum rest between shifts',   group: 'Hours',    desc: 'Required gap between the end of one shift and the start of the next.' },
   { value: 'MAX_CONSECUTIVE_DAYS', label: 'Max consecutive working days',  group: 'Hours',    desc: 'Longest run of days in a row someone can be scheduled.' },

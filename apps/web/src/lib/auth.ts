@@ -3,7 +3,12 @@
 import type { User } from '@supabase/supabase-js';
 import { supabase, TABLES, fromRow, authHeaders } from './supabase';
 
-export type UserRole = 'admin' | 'staff';
+export type UserRole = 'admin' | 'supervisor' | 'staff';
+
+// Where each role lands after signing in.
+export function homeFor(role?: UserRole | null) {
+  return role === 'admin' ? '/schedule' : role === 'supervisor' ? '/students' : '/my-schedule';
+}
 
 export interface UserProfile {
   userId: string;
@@ -122,7 +127,7 @@ export async function updatePassword(password: string) {
 // server (/api/admin/users) because creating another user's account needs the
 // service-role key, and the server re-checks that the caller is an admin.
 export async function inviteUser(
-  email: string, password: string, firstName: string, lastName: string, role: 'admin' | 'staff',
+  email: string, password: string, firstName: string, lastName: string, role: UserRole,
   link: { employeeId?: string; createEmployee?: boolean } = {},
 ) {
   const res = await fetch('/api/admin/users', {

@@ -113,7 +113,7 @@ export default function TimeOffPage() {
   }
 
   return (
-    <AuthGuard>
+    <AuthGuard requiredRole="supervisor">
     <div className="flex h-screen overflow-hidden bg-gray-50">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">

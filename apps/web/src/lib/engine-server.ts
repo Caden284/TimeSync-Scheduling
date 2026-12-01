@@ -17,7 +17,7 @@ export const toShift = (r: any): EngineShift => ({
 
 export const toEmployee = (r: any): EngineEmployee & { departmentName?: string; employmentType?: string } => ({
   id: r.id, firstName: r.first_name, lastName: r.last_name, role: r.role, isActive: r.is_active,
-  workerTypeId: r.worker_type_id ?? null,
+  workerTypeId: r.worker_type_id ?? null, regularHours: r.regular_hours ?? null,
   weeklyAvailability: r.weekly_availability, departmentName: r.department_name, employmentType: r.employment_type,
 });
 

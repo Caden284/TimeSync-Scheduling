@@ -10,17 +10,20 @@ import { useEffect } from 'react';
 import {
   Calendar, Users, ShieldCheck, BarChart3, MessageSquareMore,
   Settings, ChevronLeft, ChevronRight, Zap, Clock, FileText,
-  Globe, LogOut, Layers,
+  Globe, LogOut, Layers, GraduationCap, CalendarDays,
 } from 'lucide-react';
 
-const navItems = [
+// `roles`: who sees the link (admins see everything).
+const navItems: { href: string; label: string; icon: typeof Calendar; section: string; roles?: string[] }[] = [
   { href: '/schedule',  label: 'Schedule',    icon: Calendar,          section: 'main' },
+  { href: '/students',  label: 'Student Workers', icon: GraduationCap, section: 'main', roles: ['supervisor'] },
   { href: '/seasons',   label: 'Seasons',     icon: Layers,            section: 'main' },
   { href: '/employees', label: 'Employees',   icon: Users,             section: 'main' },
   { href: '/rules',     label: 'Rule Engine', icon: ShieldCheck,       section: 'main' },
   { href: '/analytics', label: 'Analytics',   icon: BarChart3,         section: 'main' },
   { href: '/copilot',   label: 'AI Copilot',  icon: MessageSquareMore, section: 'main' },
-  { href: '/time-off',  label: 'Time Off',    icon: Clock,             section: 'secondary' },
+  { href: '/time-off',  label: 'Time Off',    icon: Clock,             section: 'secondary', roles: ['supervisor'] },
+  { href: '/my-schedule', label: 'My Schedule', icon: CalendarDays,    section: 'secondary', roles: ['supervisor'] },
   { href: '/reports',   label: 'Reports',     icon: FileText,          section: 'secondary' },
   { href: '/locations', label: 'Locations',   icon: Globe,             section: 'secondary' },
 ];
@@ -41,6 +44,7 @@ export function Sidebar() {
   }, [mobileNavOpen]);
   const router = useRouter();
   const { profile, logout } = useAuth();
+  const isAdmin = profile?.role === 'admin';
   const { org } = useOrgData();
   const orgName = org?.name ?? 'TimeSync';
   const orgColor = org?.primaryColor ?? '#6366f1';
@@ -86,7 +90,7 @@ export function Sidebar() {
         {['main', 'secondary'].map((section, si) => (
           <div key={section}>
             {si > 0 && <div className="my-3 border-t border-gray-800" />}
-            {navItems.filter(i => i.section === section).map(item => {
+            {navItems.filter(i => i.section === section && (isAdmin || i.roles?.includes(profile?.role ?? ''))).map(item => {
               const Icon = item.icon;
               const active = pathname.startsWith(item.href);
               return (
@@ -116,7 +120,7 @@ export function Sidebar() {
 
       {/* Bottom */}
       <div className="shrink-0 border-t border-gray-800 p-2 space-y-0.5">
-        <Link
+        {isAdmin && <Link
           href="/settings"
           title={sidebarCollapsed ? 'Settings' : undefined}
           aria-label={sidebarCollapsed ? 'Settings' : undefined}
@@ -128,7 +132,7 @@ export function Sidebar() {
         >
           <Settings size={18} className="shrink-0" />
           {!sidebarCollapsed && 'Settings'}
-        </Link>
+        </Link>}
 
         {/* User badge + logout */}
         <div className={cn(

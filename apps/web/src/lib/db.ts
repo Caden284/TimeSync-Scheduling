@@ -225,6 +225,12 @@ export async function deleteShift(shiftId: string) {
   return deleteOne(TABLES.SHIFTS, shiftId);
 }
 
+export async function deleteShifts(ids: string[]) {
+  for (let i = 0; i < ids.length; i += 200) {
+    must(await supabase.from(TABLES.SHIFTS).delete().in('id', ids.slice(i, i + 200)));
+  }
+}
+
 // ── Shift Assignments ─────────────────────────────────────────────────────────
 
 export async function getAssignments(shiftId: string) {
@@ -568,7 +574,7 @@ export async function getOrgUsers(orgId: string) {
   return rows.map(r => fromRow(r));
 }
 
-export async function updateUserProfile(profileId: string, data: { role?: 'admin' | 'staff'; employeeId?: string | null }) {
+export async function updateUserProfile(profileId: string, data: { role?: 'admin' | 'supervisor' | 'staff'; employeeId?: string | null }) {
   return updateOne(TABLES.USER_PROFILES, profileId, data);
 }
 

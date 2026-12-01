@@ -8,11 +8,9 @@ employees, rules — lives in the Supabase dashboard under **Table Editor** and
 ## 1. Create the database schema
 
 > **`TimeSync` project** (ref `mnugebtlenlnkiinsyhn`, us-east-1, organization "Kaizen Koding"):
-> the first three migrations are applied. **Run `20261028000000_tasks_and_presets.sql` in the SQL
-> Editor** to turn on worker types, tasks, pre-set slots, give-away requests, and calendar links
-> (the app keeps working without it, but those features stay empty). Migrations run from the SQL
-> Editor aren't in the project's migration history — before using `supabase db push` against this
-> project, run `npx supabase migration repair --status applied 20261025040000 20261028000000` once.
+> all five migrations are applied (`regular_shifts_and_supervisors` on Dec 1, 2026). Two were run
+> from the SQL Editor and aren't in the project's migration history — before using `supabase db push`
+> against this project, run `npx supabase migration repair --status applied 20261025040000 20261028000000` once.
 > Repeat this step in full only for a new project (for example a staging copy).
 
 The whole schema lives in [`supabase/migrations/`](../supabase/migrations), applied in
@@ -24,6 +22,7 @@ filename order:
 | `20261025022820_harden_helpers.sql` | Moves the RLS helper functions into a `private` schema (out of the public API) and adds three foreign-key indexes |
 | `20261025040000_scheduling_core.sql` | Weekly publishing (staff only see published weeks), notifications and their triggers, default rules for every organization, duplicate-proof template shifts, staff availability updates |
 | `20261028000000_tasks_and_presets.sql` | Worker types (Staff and Student by default), tasks and who may do them, pre-set slots that point at a task and their usual people, rules scoped to a worker type, shift give-away requests with notifications, personal calendar-feed links |
+| `20261201000000_regular_shifts_and_supervisors.sql` | Regular weekly shifts on employees (Auto-Schedule fills them with tasks, a lunch and off-desk work), and a Supervisor role that manages student workers only — enforced by the database |
 
 Apply them to a new project either way:
 
@@ -136,6 +135,7 @@ organization's data:
 | Who | Can read | Can write |
 |---|---|---|
 | Admin | Everything in their own organization | Everything in their own organization |
+| Supervisor | Every shift (drafts too); student workers' records, time off, give-away requests and availability overrides; rules | Add or remove **students** on shifts (the database refuses any other change), decide students' time off and give-aways |
 | Staff | Their org's published shifts, schedules, seasons, templates, departments, locations, worker types and tasks; their own employee record, time-off requests, give-away requests and availability overrides | New *pending* time-off requests and give-away requests for their own published shifts; cancelling their own pending give-away requests. Picking up an open shift goes through the server, which re-checks every rule. |
 | Anyone else | Nothing | Nothing |
 
