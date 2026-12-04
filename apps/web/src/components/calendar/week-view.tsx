@@ -3,7 +3,7 @@
 import { cn, formatTime } from '@/lib/utils';
 import { useCalendarStore } from '@/store';
 import type { Shift } from '@/types';
-import { ShiftCard } from './shift-card';
+import { useShiftHover } from './shift-hover-card';
 import { format, parseISO, isToday, addDays, startOfWeek } from 'date-fns';
 import { Plus } from 'lucide-react';
 
@@ -25,11 +25,17 @@ function getWeekDates(currentDate: string) {
 export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps) {
   const { currentDate, selectedShiftIds, selectShift, filters } = useCalendarStore();
   const weekDates = getWeekDates(currentDate);
+  const { bind, card } = useShiftHover();
+
+  // Off-desk work and lunches are each person's own time; they're shown in
+  // the Staff view, which keeps this view to the slots that need covering.
+  const personal = (s: Shift) => s.title === 'Off-desk work' || s.title === 'Lunch';
+  const hiddenPersonal = shifts.filter(personal).length;
 
   function getShiftsForDate(date: Date): Shift[] {
     const dateStr = format(date, 'yyyy-MM-dd');
     return shifts.filter((s) => {
-      if (s.date !== dateStr) return false;
+      if (s.date !== dateStr || personal(s)) return false;
       if (filters.departmentIds?.length && !filters.departmentIds.includes(s.departmentId ?? '')) return false;
       return true;
     });
@@ -68,6 +74,12 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
         })}
       </div>
 
+      {hiddenPersonal > 0 && (
+        <p className="border-b border-gray-100 bg-gray-50 px-3 py-1 text-[11px] text-gray-500">
+          {hiddenPersonal} off-desk and lunch blocks are hidden here; switch to the Staff view to see each person&apos;s full day.
+        </p>
+      )}
+
       {/* Shift grid */}
       <div className="flex-1 overflow-y-auto">
         <div className="grid grid-cols-7 min-h-full divide-x divide-gray-100">
@@ -79,8 +91,8 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
             // Group shifts by time block
             const dayShiftGroups = {
               morning: dayShifts.filter((s) => s.startTime < '12:00:00'),
-              afternoon: dayShifts.filter((s) => s.startTime >= '12:00:00' && s.startTime < '18:00:00'),
-              evening: dayShifts.filter((s) => s.startTime >= '18:00:00'),
+              afternoon: dayShifts.filter((s) => s.startTime >= '12:00:00' && s.startTime < '17:00:00'),
+              evening: dayShifts.filter((s) => s.startTime >= '17:00:00'),
             };
 
             return (
@@ -98,6 +110,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     shifts={dayShiftGroups.morning}
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
+                    bind={bind}
                   />
                 )}
 
@@ -108,6 +121,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     shifts={dayShiftGroups.afternoon}
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
+                    bind={bind}
                   />
                 )}
 
@@ -118,6 +132,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     shifts={dayShiftGroups.evening}
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
+                    bind={bind}
                   />
                 )}
 
@@ -147,30 +162,55 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
           })}
         </div>
       </div>
+      {card}
     </div>
   );
 }
 
 function ShiftTimeBlock({
-  label, shifts, selectedIds, onShiftClick,
+  label, shifts, selectedIds, onShiftClick, bind,
 }: {
   label: string;
   shifts: Shift[];
   selectedIds: string[];
   onShiftClick: (s: Shift) => void;
+  bind: ReturnType<typeof useShiftHover>['bind'];
 }) {
+  // Shifts that start together share one row of chips, so a busy day of
+  // task slots stays short instead of becoming a long list of cards.
+  const groups = new Map<string, Shift[]>();
+  for (const s of [...shifts].sort((a, b) => (a.startTime + a.endTime).localeCompare(b.startTime + b.endTime) || (a.title ?? '').localeCompare(b.title ?? ''))) {
+    const key = s.startTime.slice(0, 5);
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
   return (
     <div>
       <p className="text-[9px] uppercase tracking-wider text-gray-400 font-medium px-0.5 mb-1">{label}</p>
       <div className="flex flex-col gap-1">
-        {shifts.map((shift) => (
-          <ShiftCard
-            key={shift.id}
-            shift={shift}
-            compact
-            selected={selectedIds.includes(shift.id)}
-            onClick={onShiftClick}
-          />
+        {[...groups.entries()].map(([key, group]) => (
+          <div key={key} className="rounded-md border border-gray-100 bg-white/70 px-1 py-1">
+            <p className="px-0.5 text-[9.5px] font-semibold text-gray-500 tabular-nums">{formatTime(group[0].startTime)}</p>
+            <div className="mt-0.5 flex flex-wrap gap-0.5">
+              {group.map(shift => {
+                const color = shift.color ?? '#6366f1';
+                const have = shift.assignedEmployeeIds?.length ?? shift.assignments.length;
+                const need = shift.minStaff ?? 1;
+                return (
+                  <button key={shift.id} onClick={() => onShiftClick(shift)} {...bind(shift)}
+                    aria-label={`${shift.title ?? 'Shift'}, ${have} of ${need} staffed`}
+                    className={cn('max-w-full truncate rounded px-1 py-px text-left text-[10px] leading-tight',
+                      selectedIds.includes(shift.id) && 'ring-2 ring-indigo-500',
+                      have < need && 'border border-dashed border-amber-400')}
+                    style={{ backgroundColor: `${color}26`, color: '#1f2937' }}>
+                    <span className="inline-block h-1.5 w-1.5 rounded-full align-middle mr-0.5" style={{ backgroundColor: color }} />
+                    {shift.title ?? 'Shift'}
+                    <span className="ml-0.5 text-gray-400">–{formatTime(shift.endTime).replace(':00', '').replace(' ', '').toLowerCase()}</span>
+                    {need > 1 || have < need ? <span className={have < need ? 'ml-0.5 text-amber-700' : 'ml-0.5 text-gray-500'}>{have}/{need}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
     </div>

@@ -1,8 +1,8 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Zap, LayoutTemplate } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Zap, LayoutTemplate, Eraser } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useCalendarStore } from '@/store';
+import { DAY_PARTS, useCalendarStore, type DayPart } from '@/store';
 import { cn, formatDateRange } from '@/lib/utils';
 import type { CalendarView } from '@/types';
 import { format, parseISO, startOfWeek, endOfWeek } from 'date-fns';
@@ -16,6 +16,7 @@ const VIEWS: { id: CalendarView; label: string }[] = [
 ];
 
 interface CalendarToolbarProps {
+  onClearWeek?: () => void;
   onFillPreset?: () => void;
   isFillingPreset?: boolean;
   onGenerate?: () => void;
@@ -26,8 +27,8 @@ interface CalendarToolbarProps {
   isPublishing?: boolean;
 }
 
-export function CalendarToolbar({ onFillPreset, isFillingPreset, onGenerate, isGenerating, scheduleStatus, onPublish, onUnpublish, isPublishing }: CalendarToolbarProps) {
-  const { view, setView, currentDate, navigate } = useCalendarStore();
+export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, onGenerate, isGenerating, scheduleStatus, onPublish, onUnpublish, isPublishing }: CalendarToolbarProps) {
+  const { view, setView, currentDate, navigate, dayPart, setDayPart } = useCalendarStore();
 
   const parsedDate = parseISO(currentDate + 'T00:00:00');
   const weekStart = startOfWeek(parsedDate, { weekStartsOn: 0 });
@@ -77,6 +78,24 @@ export function CalendarToolbar({ onFillPreset, isFillingPreset, onGenerate, isG
           </button>
         ))}
       </div>
+
+      {/* Part of the day every view shows */}
+      <div role="group" aria-label="Part of the day" className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 gap-0.5">
+        {(Object.keys(DAY_PARTS) as DayPart[]).map(p => (
+          <button key={p} onClick={() => setDayPart(p)} aria-pressed={dayPart === p}
+            className={cn('px-2 py-1 rounded-md text-xs font-medium transition-all',
+              dayPart === p ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
+            {DAY_PARTS[p].label}
+          </button>
+        ))}
+      </div>
+
+      {onClearWeek && (
+        <Button variant="secondary" size="sm" onClick={onClearWeek} leftIcon={<Eraser size={13} />} className="text-xs"
+          title="Unassign everyone or delete this week's shifts to start over">
+          Clear week
+        </Button>
+      )}
 
       {/* Creates the week's slots from the season's pre-set schedule */}
       {onFillPreset && (

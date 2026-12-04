@@ -23,6 +23,29 @@ interface CalendarStore extends CalendarState {
   setFilters: (filters: Partial<CalendarFilters>) => void;
   toggleCoverageOverlay: () => void;
   setHighlightedEmployee: (id: UUID | undefined) => void;
+  // Part of the day every calendar view shows.
+  dayPart: DayPart;
+  setDayPart: (part: DayPart) => void;
+}
+
+export type DayPart = 'all' | 'morning' | 'afternoon' | 'evening';
+
+// Minutes from midnight; a shift is in a part of the day if it overlaps it.
+export const DAY_PARTS: Record<DayPart, { label: string; start: number; end: number }> = {
+  all:       { label: 'All day',   start: 0,       end: 24 * 60 },
+  morning:   { label: 'Morning',   start: 0,       end: 12 * 60 },
+  afternoon: { label: 'Afternoon', start: 12 * 60, end: 17 * 60 },
+  evening:   { label: 'Evening',   start: 17 * 60, end: 24 * 60 },
+};
+
+export function inDayPart(part: DayPart, startTime: string, endTime: string): boolean {
+  if (part === 'all') return true;
+  const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+  const a = toMin(startTime);
+  let b = toMin(endTime);
+  if (b <= a) b += 24 * 60;
+  const w = DAY_PARTS[part];
+  return a < w.end && b > w.start;
 }
 
 function navigateDate(date: ISODate, view: CalendarView, direction: 'prev' | 'next'): ISODate {
@@ -77,6 +100,9 @@ export const useCalendarStore = create<CalendarStore>()(
       setHighlightedEmployee: (id) => set((s) => {
         s.highlightedEmployeeId = id;
       }),
+
+      dayPart: 'all',
+      setDayPart: (part) => set((s) => { s.dayPart = part; }),
     })),
     { name: 'CalendarStore' }
   )

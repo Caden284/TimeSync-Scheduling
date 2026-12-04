@@ -225,6 +225,22 @@ export async function deleteShift(shiftId: string) {
   return deleteOne(TABLES.SHIFTS, shiftId);
 }
 
+// Starting a week over: take everyone off its shifts (the slots stay), or
+// delete every shift in it. Returns how many shifts changed.
+export async function clearWeekAssignments(orgId: string, from: string, to: string) {
+  const rows = must(await supabase.from(TABLES.SHIFTS)
+    .update({ assigned_employee_ids: [], assigned_employee_names: [], is_open: true, status: 'open' })
+    .eq('org_id', orgId).gte('date', from).lte('date', to).neq('assigned_employee_ids', '{}')
+    .select('id'));
+  return rows.length;
+}
+
+export async function deleteWeekShifts(orgId: string, from: string, to: string) {
+  const rows = must(await supabase.from(TABLES.SHIFTS)
+    .delete().eq('org_id', orgId).gte('date', from).lte('date', to).select('id'));
+  return rows.length;
+}
+
 export async function deleteShifts(ids: string[]) {
   for (let i = 0; i < ids.length; i += 200) {
     must(await supabase.from(TABLES.SHIFTS).delete().in('id', ids.slice(i, i + 200)));
