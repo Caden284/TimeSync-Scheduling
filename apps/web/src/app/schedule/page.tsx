@@ -17,10 +17,10 @@ import { AutoScheduleModal } from '@/components/calendar/auto-schedule-modal';
 import { CopilotPanel } from '@/components/copilot/copilot-panel';
 import { Modal } from '@/components/ui/modal';
 import { AuthGuard } from '@/components/auth/auth-guard';
-import { useAppStore, useCalendarStore } from '@/store';
+import { inDayPart, useAppStore, useCalendarStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { useOrgData } from '@/lib/org-data';
-import { getShifts, createShift, updateShift, deleteShift, getWeekSchedule, setWeekStatus } from '@/lib/db';
+import { getShifts, createShift, updateShift, deleteShift, getWeekSchedule, setWeekStatus, clearWeekAssignments, deleteWeekShifts } from '@/lib/db';
 import { rowToShift } from '@/lib/scheduling';
 import { generateFromPresets } from '@/lib/presets';
 import { toISODate, parseISODate, weekRange } from '@/lib/dates';
@@ -108,7 +108,7 @@ function exportSchedulePDF(shifts: Shift[], rangeLabel: string, orgName: string)
 
 export default function SchedulePage() {
   const { copilotOpen, addToast } = useAppStore();
-  const { view, currentDate } = useCalendarStore();
+  const { view, currentDate, dayPart } = useCalendarStore();
   const { profile } = useAuth();
   const { org } = useOrgData();
 
@@ -123,6 +123,7 @@ export default function SchedulePage() {
   const [confirmPublish, setConfirmPublish] = useState<number | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [fillingPreset, setFillingPreset] = useState(false);
+  const [showClear, setShowClear] = useState(false);
 
   // The week the toolbar's Publish / Auto-Schedule act on.
   const week = weekRange(currentDate);
@@ -313,7 +314,10 @@ export default function SchedulePage() {
     }
   }
 
-  const viewProps = { shifts, onShiftClick: (s: Shift) => { setSelectedShiftId(s.id); setModalMode(null); }, onCreateShift: handleCreateShift };
+  // Morning / Afternoon / Evening narrows every view (the staff timeline
+  // narrows its own axis and still needs the whole week for hour totals).
+  const partShifts = dayPart === 'all' ? shifts : shifts.filter(s => inDayPart(dayPart, s.startTime, s.endTime));
+  const viewProps = { shifts: partShifts, onShiftClick: (s: Shift) => { setSelectedShiftId(s.id); setModalMode(null); }, onCreateShift: handleCreateShift };
 
   return (
     <AuthGuard>
@@ -347,6 +351,7 @@ export default function SchedulePage() {
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <CalendarToolbar
+              onClearWeek={() => setShowClear(true)}
               onFillPreset={fillFromPreset}
               isFillingPreset={fillingPreset}
               onGenerate={() => setShowAutoSchedule(true)}
@@ -401,6 +406,18 @@ export default function SchedulePage() {
         />
       )}
 
+      {showClear && profile?.orgId && (
+        <ClearWeekModal orgId={profile.orgId} weekStart={week.start} weekEnd={week.end} weekLabel={weekLabel}
+          published={weekStatus === 'published'}
+          onClose={() => setShowClear(false)}
+          onCleared={message => {
+            setShowClear(false);
+            setSelectedShiftId(null);
+            refreshRange();
+            addToast({ type: 'success', title: 'Week cleared', message });
+          }} />
+      )}
+
       {confirmPublish !== null && (
         <Modal title="Publish with open shifts?" onClose={() => setConfirmPublish(null)} size="sm"
           footer={<>
@@ -415,5 +432,58 @@ export default function SchedulePage() {
       )}
     </div>
     </AuthGuard>
+  );
+}
+
+// Starting a week over: unassign everyone but keep the slots (then
+// Auto-Schedule again), or delete every shift (then Fill from pre-set).
+function ClearWeekModal({ orgId, weekStart, weekEnd, weekLabel, published, onClose, onCleared }: {
+  orgId: string; weekStart: string; weekEnd: string; weekLabel: string; published: boolean;
+  onClose: () => void; onCleared: (message: string) => void;
+}) {
+  const [mode, setMode] = useState<'unassign' | 'delete'>('unassign');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function run() {
+    setBusy(true); setError('');
+    try {
+      const n = mode === 'unassign'
+        ? await clearWeekAssignments(orgId, weekStart, weekEnd)
+        : await deleteWeekShifts(orgId, weekStart, weekEnd);
+      onCleared(mode === 'unassign'
+        ? `Took everyone off ${n} shift${n === 1 ? '' : 's'}. Run Auto-Schedule to fill the week again.`
+        : `Deleted ${n} shift${n === 1 ? '' : 's'}. Use Fill from pre-set to start the week again.`);
+    } catch (e: any) {
+      setError(e?.message ?? 'Could not clear the week.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Clear this week?" subtitle={weekLabel} onClose={onClose}
+      footer={<>
+        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" size="sm" onClick={run} loading={busy}>{mode === 'unassign' ? 'Unassign everyone' : 'Delete all shifts'}</Button>
+      </>}>
+      <div className="space-y-3 text-sm text-gray-700">
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-600">{error}</p>}
+        {([
+          ['unassign', 'Unassign everyone', 'Keeps every slot, including off-desk and lunch blocks, but takes all people off them. Then run Auto-Schedule.'],
+          ['delete', 'Delete all shifts', 'Removes every shift in the week, including off-desk and lunch blocks. Then use Fill from pre-set to start from scratch.'],
+        ] as const).map(([id, title, desc]) => (
+          <label key={id} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${mode === id ? 'border-indigo-400 bg-indigo-50/50' : 'border-gray-200'}`}>
+            <input type="radio" name="clear-mode" checked={mode === id} onChange={() => setMode(id)} className="mt-0.5" />
+            <span><span className="font-medium text-gray-900">{title}</span><span className="block text-xs text-gray-500">{desc}</span></span>
+          </label>
+        ))}
+        {published && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            This week is published, so staff will be notified that they were taken off their shifts.
+            Unpublish it first if you&apos;re only rehearsing.
+          </p>
+        )}
+      </div>
+    </Modal>
   );
 }
