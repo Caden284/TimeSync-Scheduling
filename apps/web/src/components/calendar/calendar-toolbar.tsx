@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Zap, LayoutTemplate, Eraser } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Zap, LayoutTemplate, Eraser, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DAY_PARTS, useCalendarStore, type DayPart } from '@/store';
 import { cn, formatDateRange } from '@/lib/utils';
@@ -28,7 +28,7 @@ interface CalendarToolbarProps {
 }
 
 export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, onGenerate, isGenerating, scheduleStatus, onPublish, onUnpublish, isPublishing }: CalendarToolbarProps) {
-  const { view, setView, currentDate, navigate, dayPart, setDayPart } = useCalendarStore();
+  const { view, setView, currentDate, navigate, dayPart, setDayPart, nameQuery, setNameQuery, nameSort, setNameSort, peopleSort, setPeopleSort } = useCalendarStore();
 
   const parsedDate = parseISO(currentDate + 'T00:00:00');
   const weekStart = startOfWeek(parsedDate, { weekStartsOn: 0 });
@@ -78,6 +78,30 @@ export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, on
           </button>
         ))}
       </div>
+
+      {/* Filter and sort by name */}
+      <div className="relative">
+        <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input value={nameQuery} onChange={e => setNameQuery(e.target.value)} placeholder="Filter by name"
+          aria-label="Filter shifts by name" className="h-8 w-40 rounded-lg border border-gray-200 bg-white pl-7 pr-6 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        {nameQuery && (
+          <button onClick={() => setNameQuery('')} aria-label="Clear name filter" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X size={12} /></button>
+        )}
+      </div>
+      {view === 'staff_timeline' ? (
+        <select value={peopleSort} onChange={e => setPeopleSort(e.target.value as 'first' | 'last')} aria-label="Sort people"
+          className="h-8 rounded-lg border border-gray-200 bg-white px-2 text-xs">
+          <option value="first">People A–Z by first name</option>
+          <option value="last">People A–Z by last name</option>
+        </select>
+      ) : (
+        <select value={nameSort} onChange={e => setNameSort(e.target.value as 'time' | 'az' | 'za')} aria-label="Sort shifts"
+          className="h-8 rounded-lg border border-gray-200 bg-white px-2 text-xs">
+          <option value="time">Sort by time</option>
+          <option value="az">Shift name A–Z</option>
+          <option value="za">Shift name Z–A</option>
+        </select>
+      )}
 
       {/* Part of the day every view shows */}
       <div role="group" aria-label="Part of the day" className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 gap-0.5">

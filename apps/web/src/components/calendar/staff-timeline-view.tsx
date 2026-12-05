@@ -9,7 +9,7 @@ import { useOrgData } from '@/lib/org-data';
 import { loadSchedulingContext, toEngineShift } from '@/lib/scheduling';
 import { weekRange } from '@/lib/dates';
 import {
-  checkAssignment, hoursTarget, hasRegularHours, workHours,
+  checkAssignment, hoursTarget, hasRegularHours, paidHours,
   type EngineContext, type EngineEmployee, type EngineShift,
 } from '@/lib/rule-engine';
 import { cn } from '@/lib/utils';
@@ -60,7 +60,8 @@ interface Props {
 }
 
 export function StaffTimelineView({ shifts, onShiftClick, preload }: Props) {
-  const { currentDate, dayPart } = useCalendarStore();
+  const { currentDate, dayPart, nameQuery, peopleSort } = useCalendarStore();
+  const query = nameQuery.trim().toLowerCase();
   const { profile } = useAuth();
   const { workerTypes } = useOrgData();
   const { bind, card } = useShiftHover();
@@ -120,9 +121,8 @@ export function StaffTimelineView({ shifts, onShiftClick, preload }: Props) {
       .map(emp => {
         const mine = dayShifts.filter(s => (s.assignedEmployeeIds ?? []).includes(emp.id));
         const engineMine = mine.map(toEngineShift);
-        const dayHours = engineMine.reduce((a, s) => a + workHours(ctx, s), 0);
-        const weekHours = ctx.shifts.filter(s => s.date >= week.start && s.date <= week.end && s.assignedEmployeeIds.includes(emp.id))
-          .reduce((a, s) => a + workHours(ctx, s), 0);
+        const dayHours = paidHours(ctx, engineMine);
+        const weekHours = paidHours(ctx, ctx.shifts.filter(s => s.date >= week.start && s.date <= week.end && s.assignedEmployeeIds.includes(emp.id)));
         const issues = new Map<string, string[]>();
         for (const s of engineMine) {
           const without: EngineShift = { ...s, assignedEmployeeIds: s.assignedEmployeeIds.filter(id => id !== emp.id) };
@@ -133,21 +133,29 @@ export function StaffTimelineView({ shifts, onShiftClick, preload }: Props) {
         const band = hasRegularHours(emp) ? emp.regularHours?.[dow] : emp.weeklyAvailability?.[dow];
         const override = ctx.overrides.find(o => o.employeeId === emp.id && o.date === currentDate);
         const off = ctx.timeOff.find(t => t.employeeId === emp.id && t.status === 'approved' && currentDate >= t.startDate && currentDate <= t.endDate);
+        // A name search matching the person shows their whole day; otherwise
+        // only their blocks whose name matches.
+        const personMatch = !query || `${emp.firstName} ${emp.lastName}`.toLowerCase().includes(query);
+        const shown = mine.filter(visible).filter(s => personMatch || (s.title ?? '').toLowerCase().includes(query));
         return {
-          emp, shifts: mine.filter(visible), dayHours, weekHours, issues,
+          emp, shifts: shown, personMatch, dayHours, weekHours, issues,
           target: hoursTarget(emp, ctx.rules), regular: hasRegularHours(emp),
           band: band?.start && band?.end ? band : null,
           unavailable: (override && !override.isAvailable) || !!off ? (off ? `Time off (${off.leaveType ?? 'leave'})` : 'Unavailable') : null,
         };
       })
+      .filter(r => !query || r.personMatch || r.shifts.length > 0)
       .filter(r => who === 'everyone' ? true
         : who === 'staff' ? r.emp.workerTypeId !== studentType
         : who === 'students' ? r.emp.workerTypeId === studentType
         : r.shifts.length > 0)
-      .sort((a, b) => `${a.emp.firstName} ${a.emp.lastName}`.localeCompare(`${b.emp.firstName} ${b.emp.lastName}`));
-  }, [ctx, base, dayShifts, who, studentType, currentDate, startH, endH]);
+      .sort((a, b) => (peopleSort === 'last'
+        ? `${a.emp.lastName} ${a.emp.firstName}`.localeCompare(`${b.emp.lastName} ${b.emp.firstName}`, undefined, { sensitivity: 'base' })
+        : `${a.emp.firstName} ${a.emp.lastName}`.localeCompare(`${b.emp.firstName} ${b.emp.lastName}`, undefined, { sensitivity: 'base' })));
+  }, [ctx, base, dayShifts, who, studentType, currentDate, startH, endH, query, peopleSort]);
 
-  const open = dayShifts.filter(s => visible(s) && (s.assignedEmployeeIds?.length ?? 0) < (s.minStaff ?? 1));
+  const open = dayShifts.filter(s => visible(s) && (s.assignedEmployeeIds?.length ?? 0) < (s.minStaff ?? 1)
+    && (!query || (s.title ?? '').toLowerCase().includes(query)));
   const issueCount = rows.reduce((a, r) => a + r.issues.size, 0);
   const dateLabel = format(parseISO(currentDate + 'T00:00:00'), 'EEEE, MMMM d, yyyy');
 
@@ -256,7 +264,7 @@ export function StaffTimelineView({ shifts, onShiftClick, preload }: Props) {
               <div key={r.emp.id} className="flex border-b border-gray-100 hover:bg-gray-50/40">
                 <div className="sticky left-0 z-10 shrink-0 border-r border-gray-200 bg-white px-3 py-1.5" style={{ width: NAME_PX }}>
                   <div className="flex items-center gap-1.5">
-                    <p className="truncate text-sm text-gray-900">{r.emp.firstName} {r.emp.lastName}</p>
+                    <p className="truncate text-sm text-gray-900">{peopleSort === 'last' ? `${r.emp.lastName}, ${r.emp.firstName}` : `${r.emp.firstName} ${r.emp.lastName}`}</p>
                     {type && <span className="shrink-0 rounded px-1 text-[9px] font-semibold text-white" style={{ backgroundColor: type.color }}>{type.name}</span>}
                     {r.issues.size > 0 && <AlertTriangle size={12} className="shrink-0 text-red-600" aria-label={`${r.issues.size} conflicts`} />}
                   </div>

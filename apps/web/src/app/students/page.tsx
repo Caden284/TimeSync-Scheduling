@@ -16,7 +16,7 @@ import { getWeekSchedule, setShiftAssignments } from '@/lib/db';
 import { loadSchedulingContext } from '@/lib/scheduling';
 import { addDaysISO, parseISODate, todayISO, weekRange } from '@/lib/dates';
 import {
-  canDoTask, checkAssignment, hoursTarget, ruleValue, staffTarget, taskOf, workHours, worstSeverity,
+  canDoTask, checkAssignment, hoursTarget, paidHours, ruleValue, staffTarget, taskOf, worstSeverity,
   type EngineContext, type EngineEmployee, type EngineShift,
 } from '@/lib/rule-engine';
 import { cn } from '@/lib/utils';
@@ -73,7 +73,7 @@ function StudentWorkers() {
     return students.map(st => {
       const shifts = ctx.shifts.filter(s => inWeek(s) && s.assignedEmployeeIds.includes(st.id))
         .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
-      const hours = shifts.reduce((a, s) => a + workHours(ctx, s), 0);
+      const hours = paidHours(ctx, shifts);
       const caps = ctx.rules.filter(r => r.isEnabled && r.ruleType === 'MAX_HOURS_WEEK'
         && (!r.scopeWorkerTypes?.length || r.scopeWorkerTypes.includes(st.workerTypeId ?? '')));
       const cap = caps.length ? Math.min(...caps.map(ruleValue)) : null;

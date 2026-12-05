@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useOrgData } from '@/lib/org-data';
 import { hoursByEmployee } from '@/lib/scheduling';
+import { AvailabilityEditor } from '@/components/employees/availability-editor';
 import type { WeeklyAvailability } from '@/types';
 
 const DAY_KEYS: (keyof WeeklyAvailability)[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -358,31 +359,10 @@ function AvailabilityModal({ employeeId, onClose }: { employeeId: string; onClos
       {!avail ? (
         <div className="flex justify-center py-6"><div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" /></div>
       ) : (
-        <div className="space-y-1.5">
-          {DAY_KEYS.map((k, i) => {
-            const on = avail[k].start !== '';
-            return (
-              <div key={k} className={cn('flex items-center gap-3 rounded-lg px-3 py-2', on ? 'bg-indigo-50/60' : 'bg-gray-50')}>
-                <label className="flex items-center gap-2 w-28 text-sm text-gray-800">
-                  <input type="checkbox" checked={on}
-                    onChange={() => setAvail(a => ({ ...a!, [k]: on ? { start: '', end: '' } : { start: '09:00', end: '17:00' } }))} />
-                  {DAY_NAMES[i]}
-                </label>
-                {on ? (
-                  <div className="flex items-center gap-2">
-                    <input type="time" value={avail[k].start} aria-label={`${DAY_NAMES[i]} start`}
-                      onChange={e => setAvail(a => ({ ...a!, [k]: { ...a![k], start: e.target.value } }))}
-                      className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
-                    <span className="text-gray-400 text-xs">to</span>
-                    <input type="time" value={avail[k].end} aria-label={`${DAY_NAMES[i]} end`}
-                      onChange={e => setAvail(a => ({ ...a!, [k]: { ...a![k], end: e.target.value } }))}
-                      className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
-                  </div>
-                ) : <span className="text-xs text-gray-400">Not available</span>}
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <p className="mb-3 text-xs text-gray-500">Add another time if you can work two separate stretches in one day (e.g. mornings and evenings).</p>
+          <AvailabilityEditor value={avail} onChange={setAvail} />
+        </>
       )}
     </Modal>
   );

@@ -5,7 +5,7 @@ import { requireCaller, jsonError, type Caller } from '@/lib/supabase-server';
 import { addDaysISO, weekRange } from '@/lib/dates';
 import { getShift, label, loadEngine, loadTypes, q, shiftsBetween, toEmployee, toRule, toShift, writeAssignments } from '@/lib/engine-server';
 import {
-  autoFill, checkAssignment, hoursTarget, workHours, eligibilityLabel, worstSeverity, staffTarget, shiftHours, weekHours, isRuleEnforced, ruleValue, RULE_PARAMS,
+  autoFill, checkAssignment, hoursByPerson, hoursTarget, eligibilityLabel, worstSeverity, staffTarget, shiftHours, weekHours, isRuleEnforced, ruleValue, RULE_PARAMS,
   type EngineShift,
 } from '@/lib/rule-engine';
 
@@ -76,9 +76,7 @@ async function toolAutoScheduleWeek(caller: Caller, { weekStart }: { weekStart: 
   const names = new Map(employees.map(e => [e.id, `${e.firstName} ${e.lastName}`]));
   const all = [...ctx.shifts.map(s => byId.get(s.id)!), ...plan.created];
   const changed = new Map(plan.changes.map(c => [c.shiftId, c.employeeIds]));
-  const hours = new Map<string, number>();
-  for (const s of all) if (s.date >= week.start && s.date <= week.end)
-    for (const id of changed.get(s.id) ?? s.assignedEmployeeIds) hours.set(id, (hours.get(id) ?? 0) + workHours(ctx, s));
+  const hours = hoursByPerson(ctx, all.filter(s => s.date >= week.start && s.date <= week.end), s => changed.get(s.id) ?? s.assignedEmployeeIds);
   return {
     success: true, changed: plan.changes.length + plan.created.length > 0,
     week: `${week.start} to ${week.end}`,

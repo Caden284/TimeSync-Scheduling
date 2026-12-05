@@ -6,12 +6,14 @@ import { Button } from '@/components/ui/button';
 import { cn, formatTime } from '@/lib/utils';
 import type { Shift } from '@/types';
 import { useOrgData } from '@/lib/org-data';
+import { ColorField } from '@/components/ui/color-field';
 
 interface EditShiftModalProps {
   shift: Shift;
   mode: 'edit' | 'delete';
-  onSave: (updated: Partial<Shift>) => void;
-  onDelete: (shiftId: string) => void;
+  // 'series': this shift and the repeating series' later shifts.
+  onSave: (updated: Partial<Shift>, scope: 'one' | 'series') => void;
+  onDelete: (shiftId: string, scope: 'one' | 'series') => void;
   onClose: () => void;
 }
 
@@ -36,6 +38,22 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
     setForm(prev => ({ ...prev, [key]: value }));
   }
 
+  const [scope, setScope] = useState<'one' | 'series'>('one');
+  const scopePicker = shift.seriesId ? (
+    <fieldset className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
+      <legend className="px-1 text-xs font-semibold text-indigo-800">This is a repeating shift</legend>
+      {([['one', 'This shift only'], ['series', 'This and all later shifts in the series']] as const).map(([id, label]) => (
+        <label key={id} className="mt-1 flex items-center gap-2 text-sm text-gray-700">
+          <input type="radio" name="series-scope" checked={scope === id} onChange={() => setScope(id)} />
+          {label}
+        </label>
+      ))}
+      {scope === 'series' && mode === 'edit' && (
+        <p className="mt-1 text-[11px] text-gray-500">Times, task, staffing, color and notes change on every later date; the date itself only changes for this one.</p>
+      )}
+    </fieldset>
+  ) : null;
+
   function handleSave() {
     const dept = departments.find(d => d.id === form.departmentId);
     const loc  = locations.find(l => l.id === form.locationId);
@@ -55,7 +73,7 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
       notes:           form.notes || undefined,
       color:           form.color,
       ...(taskTypes.length ? { taskTypeId: form.taskTypeId || undefined } : {}),
-    } as Partial<Shift>);
+    } as Partial<Shift>, scope);
     onClose();
   }
 
@@ -84,10 +102,11 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
               </span>
             )}
           </p>
+          {scopePicker && <div className="mb-4">{scopePicker}</div>}
           <div className="flex gap-3 justify-end">
             <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-            <Button variant="danger" size="sm" onClick={() => { onDelete(shift.id); onClose(); }} leftIcon={<Trash2 size={13} />}>
-              Delete Shift
+            <Button variant="danger" size="sm" onClick={() => { onDelete(shift.id, scope); onClose(); }} leftIcon={<Trash2 size={13} />}>
+              {scope === 'series' ? 'Delete these shifts' : 'Delete Shift'}
             </Button>
           </div>
         </div>
@@ -172,18 +191,10 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
 
           {/* Color */}
           <FormField label="Color">
-            <div className="flex items-center gap-3">
-              <input type="color" value={form.color} onChange={e => update('color', e.target.value)}
-                className="h-9 w-16 rounded-lg border border-gray-200 p-0.5 cursor-pointer" />
-              <div className="flex gap-2">
-                {['#6366f1','#ef4444','#f97316','#22c55e','#06b6d4','#8b5cf6','#f59e0b'].map(c => (
-                  <button key={c} onClick={() => update('color', c)}
-                    className={cn('h-6 w-6 rounded-full border-2 transition-all', form.color === c ? 'border-gray-800 scale-110' : 'border-transparent')}
-                    style={{ backgroundColor: c }} />
-                ))}
-              </div>
-            </div>
+            <ColorField value={form.color} onChange={c => update('color', c)} />
           </FormField>
+
+          {scopePicker}
 
           {/* Notes */}
           <FormField label="Notes">

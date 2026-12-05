@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ColorField } from '@/components/ui/color-field';
 import { useRouter } from 'next/navigation';
 import { cn, getContrastColor } from '@/lib/utils';
 import { AuthGuard } from '@/components/auth/auth-guard';
@@ -283,14 +284,7 @@ function OnboardingWizard() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1.5">Brand Color</label>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {COLORS.map(c => (
-                        <button key={c} onClick={() => setPrimary(c)}
-                          className={cn('h-7 w-7 rounded-full border-2 transition-all', primaryColor === c ? 'border-gray-800 scale-110 shadow-sm' : 'border-transparent')}
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </div>
+                    <ColorField value={primaryColor} onChange={setPrimary} label="Brand color" />
                   </div>
                 </div>
               </div>

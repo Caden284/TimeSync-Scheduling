@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ColorField } from '@/components/ui/color-field';
+import { ColorDot } from '@/components/ui/color-dot';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 import { Button } from '@/components/ui/button';
@@ -12,7 +14,7 @@ import { useAuth } from '@/context/auth-context';
 import { useOrgData } from '@/lib/org-data';
 import { inviteUser } from '@/lib/auth';
 import {
-  updateOrg, createDepartment, deleteDepartment, getEmployees,
+  updateOrg, createDepartment, updateDepartment, deleteDepartment, getEmployees,
   getOrgUsers, updateUserProfile,
 } from '@/lib/db';
 import { cn, getContrastColor } from '@/lib/utils';
@@ -145,13 +147,9 @@ function OrganizationSection() {
           </Field>
         </div>
         <Field label="Brand Color">
-          <div className="flex items-center gap-3">
-            {COLORS.map(c => (
-              <button key={c} onClick={() => setForm(f => ({ ...f, primaryColor: c }))} aria-label={`Use color ${c}`}
-                className={cn('h-7 w-7 rounded-full transition-transform', form.primaryColor === c && 'ring-2 ring-offset-2 ring-gray-400 scale-110')}
-                style={{ backgroundColor: c }} />
-            ))}
-            <div className="ml-2 h-8 px-3 rounded-lg flex items-center text-xs font-bold"
+          <div className="flex flex-wrap items-center gap-3">
+            <ColorField value={form.primaryColor} onChange={c => setForm(f => ({ ...f, primaryColor: c }))} label="Brand color" />
+            <div className="h-8 px-3 rounded-lg flex items-center text-xs font-bold"
               style={{ backgroundColor: form.primaryColor, color: getContrastColor(form.primaryColor) }}>
               {form.name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'TS'}
             </div>
@@ -212,23 +210,20 @@ function DepartmentsSection() {
             <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}
               placeholder="e.g. Reference Desk" className={inputCls} />
           </Field>
-          <div className="flex gap-1 pb-1.5">
-            {COLORS.slice(0, 6).map(c => (
-              <button key={c} onClick={() => setColor(c)} aria-label={`Use color ${c}`}
-                className={cn('h-6 w-6 rounded-full', color === c && 'ring-2 ring-offset-1 ring-gray-400')} style={{ backgroundColor: c }} />
-            ))}
-          </div>
           <Button variant="primary" size="sm" onClick={add} loading={busy === 'add'} disabled={!name.trim()} leftIcon={<Plus size={13} />}>
             Add
           </Button>
         </div>
+        <ColorField value={color} onChange={setColor} />
         {departments.length === 0 ? (
           <p className="text-sm text-gray-500">No departments yet.</p>
         ) : (
           <ul className="divide-y divide-gray-100 -mx-1">
             {departments.map(d => (
               <li key={d.id} className="flex items-center gap-3 px-1 py-2.5">
-                <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: d.color ?? '#6366f1' }} />
+                <ColorDot color={d.color ?? '#6366f1'} label={d.name}
+                  onChange={c => updateDepartment(d.id, { color: c }).then(() => refresh())
+                    .catch((e: any) => addToast({ type: 'error', title: 'Could not change the color', message: e?.message }))} />
                 <span className="flex-1 text-sm text-gray-900">{d.name}</span>
                 <button onClick={() => remove(d.id, d.name)} disabled={busy !== null} aria-label={`Delete ${d.name}`}
                   className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">

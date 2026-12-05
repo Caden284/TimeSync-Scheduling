@@ -57,6 +57,10 @@ export async function createDepartment(orgId: string, name: string, color: strin
   return insertOne(TABLES.DEPARTMENTS, { orgId, name, color });
 }
 
+export async function updateDepartment(deptId: string, data: { name?: string; color?: string }) {
+  return updateOne(TABLES.DEPARTMENTS, deptId, data);
+}
+
 export async function deleteDepartment(deptId: string) {
   return deleteOne(TABLES.DEPARTMENTS, deptId);
 }
@@ -238,6 +242,20 @@ export async function clearWeekAssignments(orgId: string, from: string, to: stri
 export async function deleteWeekShifts(orgId: string, from: string, to: string) {
   const rows = must(await supabase.from(TABLES.SHIFTS)
     .delete().eq('org_id', orgId).gte('date', from).lte('date', to).select('id'));
+  return rows.length;
+}
+
+// A repeating shift's later dates: change or delete every shift in the
+// series on or after `fromDate`. Returns how many shifts changed.
+export async function updateShiftSeries(orgId: string, seriesId: string, fromDate: string, patch: Record<string, unknown>) {
+  const rows = must(await supabase.from(TABLES.SHIFTS).update(toRow(patch))
+    .eq('org_id', orgId).eq('series_id', seriesId).gte('date', fromDate).select('id'));
+  return rows.length;
+}
+
+export async function deleteShiftSeries(orgId: string, seriesId: string, fromDate: string) {
+  const rows = must(await supabase.from(TABLES.SHIFTS).delete()
+    .eq('org_id', orgId).eq('series_id', seriesId).gte('date', fromDate).select('id'));
   return rows.length;
 }
 
@@ -490,7 +508,7 @@ export async function getTaskTypes(orgId: string): Promise<TaskType[]> {
 }
 
 type TaskTypeInput = {
-  name: string; description?: string; color: string; isBreak: boolean;
+  name: string; description?: string; color: string; isBreak: boolean; canOverlap?: boolean;
   allowedWorkerTypeIds: string[]; allowedEmployeeIds: string[];
 };
 
@@ -512,7 +530,7 @@ function rowToTaskType(row: any): TaskType {
   const r = fromRow(row);
   return {
     id: r.id, orgId: r.orgId, name: r.name, description: r.description ?? undefined,
-    color: r.color ?? '#6366f1', isBreak: !!r.isBreak,
+    color: r.color ?? '#6366f1', isBreak: !!r.isBreak, canOverlap: !!r.canOverlap,
     allowedWorkerTypeIds: r.allowedWorkerTypeIds ?? [], allowedEmployeeIds: r.allowedEmployeeIds ?? [],
   };
 }

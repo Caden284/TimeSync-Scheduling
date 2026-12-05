@@ -22,7 +22,7 @@ export const toEmployee = (r: any): EngineEmployee & { departmentName?: string; 
 });
 
 export const toTask = (r: any): EngineTaskType => ({
-  id: r.id, name: r.name, isBreak: r.is_break,
+  id: r.id, name: r.name, isBreak: r.is_break, canOverlap: r.can_overlap ?? false,
   allowedWorkerTypeIds: r.allowed_worker_type_ids ?? [], allowedEmployeeIds: r.allowed_employee_ids ?? [],
 });
 

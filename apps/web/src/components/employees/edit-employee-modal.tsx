@@ -9,18 +9,9 @@ import { useOrgData } from '@/lib/org-data';
 import { cn } from '@/lib/utils';
 import type { WeeklyAvailability } from '@/types';
 import { RegularShiftEditor, type RegularHours } from './regular-shift-editor';
+import { AvailabilityEditor } from './availability-editor';
 
 interface Props { employee: any; onClose: () => void; onSaved: (emp: any) => void; onDeleted: (id: string) => void; }
-
-const DAYS: { key: keyof WeeklyAvailability; label: string }[] = [
-  { key: 'sun', label: 'Sunday' },
-  { key: 'mon', label: 'Monday' },
-  { key: 'tue', label: 'Tuesday' },
-  { key: 'wed', label: 'Wednesday' },
-  { key: 'thu', label: 'Thursday' },
-  { key: 'fri', label: 'Friday' },
-  { key: 'sat', label: 'Saturday' },
-];
 
 const BLANK_AVAIL: WeeklyAvailability = {
   sun: { start: '', end: '' }, mon: { start: '08:00', end: '17:00' },
@@ -56,20 +47,6 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
     parseAvailability(employee.weeklyAvailability)
   );
   function set(k: string, v: string) { setForm(p => ({ ...p, [k]: v })); }
-
-  function setDay(day: keyof WeeklyAvailability, field: 'start' | 'end', val: string) {
-    setAvail(prev => ({ ...prev, [day]: { ...prev[day], [field]: val } }));
-  }
-
-  function toggleDay(day: keyof WeeklyAvailability) {
-    const isOn = avail[day].start !== '';
-    setAvail(prev => ({
-      ...prev,
-      [day]: isOn
-        ? { start: '', end: '' }
-        : { start: '08:00', end: '17:00' },
-    }));
-  }
 
   async function handleSave() {
     setSaving(true); setError('');
@@ -193,58 +170,13 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
 
       {tab === 'availability' && Object.keys(regular).length > 0 && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          This person has a regular shift, so Auto-Schedule uses that instead of availability.
+          This person has a regular shift, so Auto-Schedule uses that instead of availability. Set their lunch times on the Regular shift tab.
         </p>
       )}
       {tab === 'availability' && (
-        <div className="space-y-1">
-          <p className="text-xs text-gray-500 mb-3">Set recurring weekly availability. Toggle a day off to mark it as unavailable.</p>
-          {DAYS.map(({ key, label }) => {
-            const isOn = avail[key].start !== '';
-            return (
-              <div key={key} className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors',
-                isOn ? 'bg-indigo-50/60' : 'bg-gray-50'
-              )}>
-                <button
-                  onClick={() => toggleDay(key)}
-                  role="switch"
-                  aria-checked={isOn}
-                  aria-label={`Available on ${label}`}
-                  className={cn(
-                    'relative w-8 h-4.5 rounded-full transition-colors flex-shrink-0',
-                    isOn ? 'bg-indigo-500' : 'bg-gray-300'
-                  )}
-                  style={{ height: 18, width: 32 }}
-                >
-                  <span className={cn(
-                    'absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-all',
-                    isOn ? 'left-[14px]' : 'left-[2px]'
-                  )} />
-                </button>
-                <span className={cn('w-20 text-xs font-medium', isOn ? 'text-gray-700' : 'text-gray-400')}>{label}</span>
-                {isOn ? (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="time"
-                      value={avail[key].start}
-                      onChange={e => setDay(key, 'start', e.target.value)}
-                      className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                    />
-                    <span className="text-gray-400 text-xs">to</span>
-                    <input
-                      type="time"
-                      value={avail[key].end}
-                      onChange={e => setDay(key, 'end', e.target.value)}
-                      className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                    />
-                  </div>
-                ) : (
-                  <span className="text-xs text-gray-400">Unavailable</span>
-                )}
-              </div>
-            );
-          })}
+        <div>
+          <p className="text-xs text-gray-500 mb-3">Recurring weekly availability. A day can have more than one window (e.g. mornings and evenings).</p>
+          <AvailabilityEditor value={avail} onChange={setAvail} />
         </div>
       )}
     </Modal>

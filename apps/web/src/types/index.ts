@@ -224,6 +224,7 @@ export interface Shift {
   assignedEmployeeNames?: string[];
   taskTypeId?: UUID;
   preferredEmployeeIds?: UUID[];
+  seriesId?: UUID;
   metadata: Record<string, unknown>;
   createdAt: ISODateTime;
 }
@@ -527,6 +528,7 @@ export interface TaskType {
   description?: string;
   color: string;
   isBreak: boolean;
+  canOverlap: boolean;
   allowedWorkerTypeIds: UUID[];
   allowedEmployeeIds: UUID[];
 }
@@ -546,6 +548,9 @@ export interface ShiftRequest {
 export interface WeeklyAvailabilityDay {
   start: string; // HH:mm, empty = unavailable
   end: string;
+  more?: { start: string; end: string }[];  // extra windows the same day
+  lunchStart?: string;                       // regular shifts: set lunch
+  lunchEnd?: string;
 }
 
 export interface WeeklyAvailability {

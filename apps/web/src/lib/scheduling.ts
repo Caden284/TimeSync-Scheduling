@@ -4,7 +4,7 @@ import type { Shift, ShiftAssignment, EmployeeSummary } from '@/types';
 import { getShifts, getEmployees, getRules, getTimeOffInRange, getAvailabilityOverrides, getTaskTypes, getWorkerTypes } from './db';
 import { addDaysISO } from './dates';
 import { generateColor } from './utils';
-import { shiftHours, workHours, type EngineContext, type EngineEmployee, type EngineShift, type EngineTaskType } from './rule-engine';
+import { hoursByPerson, shiftHours, workHours, type EngineContext, type EngineEmployee, type EngineShift, type EngineTaskType } from './rule-engine';
 
 // ── Database row → calendar Shift ────────────────────────────────────────────
 
@@ -58,6 +58,7 @@ export function rowToShift(doc: any, employeeColors?: Map<string, string>): Shif
     assignedEmployeeIds: ids,
     assignedEmployeeNames: names,
     taskTypeId: doc.taskTypeId ?? undefined,
+    seriesId: doc.seriesId ?? undefined,
     preferredEmployeeIds: doc.preferredEmployeeIds ?? [],
     metadata: {},
     createdAt: doc.createdAt,
@@ -136,11 +137,5 @@ export function assignedPaidHours(s: any, taskTypes: EngineTaskType[]): number {
 
 // Paid hours per employee for shifts dated between `from` and `to`.
 export function hoursByEmployee(shifts: any[], taskTypes: EngineTaskType[], from: string, to: string): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const s of shifts) {
-    if (s.date < from || s.date > to) continue;
-    const h = workHours({ taskTypes }, toEngineShift(s));
-    for (const id of s.assignedEmployeeIds ?? []) out.set(id, (out.get(id) ?? 0) + h);
-  }
-  return out;
+  return hoursByPerson({ taskTypes }, shifts.filter(s => s.date >= from && s.date <= to).map(toEngineShift));
 }

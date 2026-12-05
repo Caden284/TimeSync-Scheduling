@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ColorField } from '@/components/ui/color-field';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 import { AuthGuard } from '@/components/auth/auth-guard';
@@ -352,12 +353,7 @@ function TemplateModal({ template, copyOf, seasonId, orgId, defaultDays, onClose
           </div>
           <div>
             <span className={labelCls}>Color</span>
-            <div className="flex gap-1.5 mt-1.5">
-              {TEMPLATE_COLORS.map(c => (
-                <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Use color ${c}`} aria-pressed={color === c}
-                  className={cn('h-6 w-6 rounded-full transition-all', color === c ? 'ring-2 ring-offset-1 ring-gray-400 scale-110' : 'hover:scale-105')} style={{ backgroundColor: c }} />
-              ))}
-            </div>
+            <ColorField value={color} onChange={setColor} className="mt-1.5" />
           </div>
         </div>
 
