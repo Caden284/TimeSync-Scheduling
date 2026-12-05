@@ -23,7 +23,7 @@ function getWeekDates(currentDate: string) {
 }
 
 export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps) {
-  const { currentDate, selectedShiftIds, selectShift, filters } = useCalendarStore();
+  const { currentDate, selectedShiftIds, selectShift, filters, nameSort } = useCalendarStore();
   const weekDates = getWeekDates(currentDate);
   const { bind, card } = useShiftHover();
 
@@ -111,6 +111,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
                     bind={bind}
+                    sort={nameSort}
                   />
                 )}
 
@@ -122,6 +123,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
                     bind={bind}
+                    sort={nameSort}
                   />
                 )}
 
@@ -133,6 +135,7 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
                     selectedIds={selectedShiftIds}
                     onShiftClick={(s) => { selectShift(s.id); onShiftClick(s); }}
                     bind={bind}
+                    sort={nameSort}
                   />
                 )}
 
@@ -168,28 +171,32 @@ export function WeekView({ shifts, onShiftClick, onCreateShift }: WeekViewProps)
 }
 
 function ShiftTimeBlock({
-  label, shifts, selectedIds, onShiftClick, bind,
+  label, shifts, selectedIds, onShiftClick, bind, sort,
 }: {
+  sort: 'time' | 'az' | 'za';
   label: string;
   shifts: Shift[];
   selectedIds: string[];
   onShiftClick: (s: Shift) => void;
   bind: ReturnType<typeof useShiftHover>['bind'];
 }) {
-  // Shifts that start together share one row of chips, so a busy day of
-  // task slots stays short instead of becoming a long list of cards.
+  // Shifts that start together (or, sorted by name, share a name) share one
+  // row of chips, so a busy day of task slots stays short.
+  const byName = sort !== 'time';
   const groups = new Map<string, Shift[]>();
   for (const s of [...shifts].sort((a, b) => (a.startTime + a.endTime).localeCompare(b.startTime + b.endTime) || (a.title ?? '').localeCompare(b.title ?? ''))) {
-    const key = s.startTime.slice(0, 5);
+    const key = byName ? (s.title ?? 'Shift') : s.startTime.slice(0, 5);
     groups.set(key, [...(groups.get(key) ?? []), s]);
   }
+  const ordered = [...groups.entries()];
+  if (byName) ordered.sort(([a], [b]) => (sort === 'az' ? 1 : -1) * a.localeCompare(b, undefined, { sensitivity: 'base' }));
   return (
     <div>
       <p className="text-[9px] uppercase tracking-wider text-gray-400 font-medium px-0.5 mb-1">{label}</p>
       <div className="flex flex-col gap-1">
-        {[...groups.entries()].map(([key, group]) => (
+        {ordered.map(([key, group]) => (
           <div key={key} className="rounded-md border border-gray-100 bg-white/70 px-1 py-1">
-            <p className="px-0.5 text-[9.5px] font-semibold text-gray-500 tabular-nums">{formatTime(group[0].startTime)}</p>
+            <p className="px-0.5 text-[9.5px] font-semibold text-gray-500 tabular-nums truncate">{byName ? key : formatTime(group[0].startTime)}</p>
             <div className="mt-0.5 flex flex-wrap gap-0.5">
               {group.map(shift => {
                 const color = shift.color ?? '#6366f1';
@@ -203,8 +210,9 @@ function ShiftTimeBlock({
                       have < need && 'border border-dashed border-amber-400')}
                     style={{ backgroundColor: `${color}26`, color: '#1f2937' }}>
                     <span className="inline-block h-1.5 w-1.5 rounded-full align-middle mr-0.5" style={{ backgroundColor: color }} />
-                    {shift.title ?? 'Shift'}
-                    <span className="ml-0.5 text-gray-400">–{formatTime(shift.endTime).replace(':00', '').replace(' ', '').toLowerCase()}</span>
+                    {byName
+                      ? <>{short(shift.startTime)}–{short(shift.endTime)}</>
+                      : <>{shift.title ?? 'Shift'}<span className="ml-0.5 text-gray-400">–{short(shift.endTime)}</span></>}
                     {need > 1 || have < need ? <span className={have < need ? 'ml-0.5 text-amber-700' : 'ml-0.5 text-gray-500'}>{have}/{need}</span> : null}
                   </button>
                 );
@@ -216,3 +224,5 @@ function ShiftTimeBlock({
     </div>
   );
 }
+
+const short = (t: string) => formatTime(t).replace(':00', '').replace(' ', '').toLowerCase();

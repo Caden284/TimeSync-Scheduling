@@ -162,6 +162,7 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
             </Badge>
             <Badge variant="default">{shift.shiftType}</Badge>
             {shift.crossesMidnight && <Badge variant="purple">Overnight</Badge>}
+            {shift.seriesId && <Badge variant="info">Repeats</Badge>}
           </div>
         </div>
 

@@ -20,7 +20,7 @@ import { AuthGuard } from '@/components/auth/auth-guard';
 import { inDayPart, useAppStore, useCalendarStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { useOrgData } from '@/lib/org-data';
-import { getShifts, createShift, updateShift, deleteShift, getWeekSchedule, setWeekStatus, clearWeekAssignments, deleteWeekShifts } from '@/lib/db';
+import { getShifts, createShift, createShifts, updateShift, deleteShift, updateShiftSeries, deleteShiftSeries, getWeekSchedule, setWeekStatus, clearWeekAssignments, deleteWeekShifts } from '@/lib/db';
 import { rowToShift } from '@/lib/scheduling';
 import { generateFromPresets } from '@/lib/presets';
 import { toISODate, parseISODate, weekRange } from '@/lib/dates';
@@ -108,7 +108,7 @@ function exportSchedulePDF(shifts: Shift[], rangeLabel: string, orgName: string)
 
 export default function SchedulePage() {
   const { copilotOpen, addToast } = useAppStore();
-  const { view, currentDate, dayPart } = useCalendarStore();
+  const { view, currentDate, dayPart, nameQuery } = useCalendarStore();
   const { profile } = useAuth();
   const { org } = useOrgData();
 
@@ -209,29 +209,38 @@ export default function SchedulePage() {
     setShowNewShift(true);
   }
 
-  async function handleNewShiftSave(partial: any) {
+  async function handleNewShiftSave(partial: any, dates?: string[]) {
     if (!profile?.orgId) return;
+    const fields = {
+      orgId: profile.orgId,
+      title: partial.title,
+      date: partial.date,
+      startTime: partial.startTime,
+      endTime: partial.endTime,
+      departmentId: partial.departmentId,
+      departmentName: partial.department?.name,
+      departmentColor: partial.department?.color,
+      locationId: partial.locationId,
+      locationName: partial.location?.name,
+      shiftType: partial.shiftType ?? 'fixed',
+      status: 'open',
+      isOpen: true,
+      minStaff: partial.minStaff ?? 1,
+      maxStaff: partial.maxStaff,
+      color: partial.color,
+      notes: partial.notes,
+      taskTypeId: partial.taskTypeId,
+    };
     try {
-      const doc = await createShift({
-        orgId: profile.orgId,
-        title: partial.title,
-        date: partial.date,
-        startTime: partial.startTime,
-        endTime: partial.endTime,
-        departmentId: partial.departmentId,
-        departmentName: partial.department?.name,
-        departmentColor: partial.department?.color,
-        locationId: partial.locationId,
-        locationName: partial.location?.name,
-        shiftType: partial.shiftType ?? 'fixed',
-        status: 'open',
-        isOpen: true,
-        minStaff: partial.minStaff ?? 1,
-        maxStaff: partial.maxStaff,
-        color: partial.color,
-        notes: partial.notes,
-        taskTypeId: partial.taskTypeId,
-      });
+      if (dates && dates.length > 1) {
+        // A repeating shift: one shift per date, linked by a series id.
+        const seriesId = crypto.randomUUID();
+        const n = await createShifts(dates.map(date => ({ ...fields, date, seriesId, taskTypeId: fields.taskTypeId || undefined })));
+        refreshRange();
+        addToast({ type: 'success', title: `Created ${n} repeating shifts`, message: `${dates[0]} to ${dates[dates.length - 1]}` });
+        return;
+      }
+      const doc = await createShift({ ...fields, date: dates?.[0] ?? fields.date });
       if (doc.date >= range.from && doc.date <= range.to) addCachedShift(rowToShift(doc));
       setSelectedShiftId(doc.id);
       addToast({ type: 'success', title: 'Shift created', message: 'Use "Assign" to add staff.' });
@@ -240,10 +249,26 @@ export default function SchedulePage() {
     }
   }
 
-  async function handleSaveShift(updated: Partial<Shift> & Record<string, any>) {
+  async function handleSaveShift(updated: Partial<Shift> & Record<string, any>, scope: 'one' | 'series' = 'one') {
     if (!selectedShift) return;
     setModalMode(null);
     try {
+      if (scope === 'series' && selectedShift.seriesId && profile?.orgId) {
+        // Everything but the date carries to this and the series' later shifts.
+        const n = await updateShiftSeries(profile.orgId, selectedShift.seriesId, selectedShift.date, {
+          title: updated.title ?? null,
+          startTime: updated.startTime, endTime: updated.endTime,
+          departmentId: updated.departmentId ?? null, departmentName: updated.departmentName ?? null,
+          departmentColor: updated.departmentColor ?? null,
+          locationId: updated.locationId ?? null, locationName: updated.locationName ?? null,
+          shiftType: updated.shiftType, minStaff: updated.minStaff, maxStaff: updated.maxStaff ?? null,
+          color: updated.color, notes: updated.notes ?? null,
+          ...('taskTypeId' in updated ? { taskTypeId: updated.taskTypeId || null } : {}),
+        });
+        refreshRange();
+        addToast({ type: 'success', title: `Updated ${n} shift${n === 1 ? '' : 's'} in the series` });
+        return;
+      }
       const row = await updateShift(selectedShift.id, {
         title: updated.title ?? null,
         date: updated.date,
@@ -269,9 +294,16 @@ export default function SchedulePage() {
     }
   }
 
-  async function handleDeleteShift(shiftId: string) {
+  async function handleDeleteShift(shiftId: string, scope: 'one' | 'series' = 'one') {
     setModalMode(null);
     try {
+      if (scope === 'series' && selectedShift?.seriesId && profile?.orgId) {
+        const n = await deleteShiftSeries(profile.orgId, selectedShift.seriesId, selectedShift.date);
+        setSelectedShiftId(null);
+        refreshRange();
+        addToast({ type: 'success', title: `Deleted ${n} shift${n === 1 ? '' : 's'} in the series` });
+        return;
+      }
       await deleteShift(shiftId);
       removeCachedShift(shiftId);
       setSelectedShiftId(null);
@@ -316,7 +348,9 @@ export default function SchedulePage() {
 
   // Morning / Afternoon / Evening narrows every view (the staff timeline
   // narrows its own axis and still needs the whole week for hour totals).
-  const partShifts = dayPart === 'all' ? shifts : shifts.filter(s => inDayPart(dayPart, s.startTime, s.endTime));
+  const q = nameQuery.trim().toLowerCase();
+  const partShifts = shifts.filter(s => (dayPart === 'all' || inDayPart(dayPart, s.startTime, s.endTime))
+    && (!q || (s.title ?? '').toLowerCase().includes(q)));
   const viewProps = { shifts: partShifts, onShiftClick: (s: Shift) => { setSelectedShiftId(s.id); setModalMode(null); }, onCreateShift: handleCreateShift };
 
   return (

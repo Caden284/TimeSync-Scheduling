@@ -1,16 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Shift } from '@/types';
 import { useOrgData } from '@/lib/org-data';
-import { todayISO } from '@/lib/dates';
+import { addDaysISO, parseISODate, todayISO } from '@/lib/dates';
+import { ColorField } from '@/components/ui/color-field';
+import { MAX_REPEATS, repeatDates } from '@/lib/recurrence';
+import { format } from 'date-fns';
 
 interface NewShiftModalProps {
   defaultDate?: string;
-  onSave: (shift: Omit<Shift, 'id' | 'orgId' | 'assignments' | 'metadata' | 'createdAt' | 'startDatetime' | 'endDatetime' | 'durationHours' | 'crossesMidnight'>) => void;
+  // `dates`: every date of a repeating shift (first one included); absent for a one-off.
+  onSave: (shift: Omit<Shift, 'id' | 'orgId' | 'assignments' | 'metadata' | 'createdAt' | 'startDatetime' | 'endDatetime' | 'durationHours' | 'crossesMidnight'>, dates?: string[]) => void;
   onClose: () => void;
 }
 
@@ -21,7 +25,7 @@ const SHIFT_TYPES = [
   { value: 'split',     label: 'Split',    desc: 'Two segments in one day' },
 ];
 
-const COLORS = ['#6366f1','#ef4444','#f97316','#22c55e','#06b6d4','#8b5cf6','#f59e0b','#ec4899','#14b8a6'];
+const WEEKDAY_LETTERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 const inputCls = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors';
 
@@ -45,6 +49,17 @@ export function NewShiftModal({ defaultDate, onSave, onClose }: NewShiftModalPro
     color:        '#6366f1',
     taskTypeId:   '',
   });
+
+  // Repeat: every N weeks on chosen weekdays until an end date (six months by default).
+  const [repeat, setRepeat] = useState(false);
+  const [everyWeeks, setEveryWeeks] = useState(1);
+  const [weekdays, setWeekdays] = useState<number[]>([parseISODate(defaultDate ?? today).getDay()]);
+  const [until, setUntil] = useState(addDaysISO(defaultDate ?? today, 182));
+  const dates = repeat && form.date ? repeatDates(form.date, { everyWeeks, weekdays, until }) : [];
+  // A single chosen weekday follows the date while it hasn't been changed by hand.
+  useEffect(() => {
+    if (form.date && weekdays.length === 1) setWeekdays([parseISODate(form.date).getDay()]);
+  }, [form.date]);
 
   function pickTask(id: string) {
     const task = taskTypes.find(t => t.id === id);
@@ -85,11 +100,11 @@ export function NewShiftModal({ defaultDate, onSave, onClose }: NewShiftModalPro
       taskTypeId:     form.taskTypeId || undefined,
       department:     dept ? { id: dept.id, name: dept.name, color: dept.color, orgId: dept.orgId, isActive: true } : undefined,
       location:       loc  ? { id: loc.id,  name: loc.name,  orgId: loc.orgId, isActive: true } : undefined,
-    });
+    }, repeat ? dates : undefined);
     onClose();
   }
 
-  const isValid = form.date && form.startTime && form.endTime;
+  const isValid = form.date && form.startTime && form.endTime && (!repeat || dates.length > 0);
 
   return (
     <div
@@ -168,6 +183,54 @@ export function NewShiftModal({ defaultDate, onSave, onClose }: NewShiftModalPro
             </div>
           </div>
 
+          {/* Repeat */}
+          <div className="rounded-lg border border-gray-200 p-3 space-y-2.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+              <input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
+              Repeat this shift
+            </label>
+            {repeat && (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                  <span>Every</span>
+                  <select value={everyWeeks} onChange={e => setEveryWeeks(Number(e.target.value))} aria-label="Repeat every"
+                    className="rounded-md border border-gray-200 px-2 py-1 text-xs">
+                    <option value={1}>week</option>
+                    <option value={2}>2 weeks (every other week)</option>
+                    <option value={3}>3 weeks</option>
+                    <option value={4}>4 weeks</option>
+                  </select>
+                  <span>on</span>
+                  <div className="flex gap-1">
+                    {WEEKDAY_LETTERS.map((l, d) => (
+                      <button key={d} type="button" aria-pressed={weekdays.includes(d)}
+                        onClick={() => setWeekdays(w => w.includes(d) ? w.filter(x => x !== d) : [...w, d])}
+                        className={cn('h-7 w-7 rounded-md border text-[11px] font-semibold',
+                          weekdays.includes(d) ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-200 text-gray-500')}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                  <label htmlFor="repeat-until">Until</label>
+                  <input id="repeat-until" type="date" value={until} min={form.date} onChange={e => setUntil(e.target.value)}
+                    className="rounded-md border border-gray-200 px-2 py-1 text-xs" />
+                  <span className="text-gray-400">·</span>
+                  {[1, 3, 6].map(m => (
+                    <button key={m} type="button" onClick={() => setUntil(addDaysISO(form.date, Math.round(m * 30.4)))}
+                      className="text-indigo-600 hover:underline">{m} month{m > 1 ? 's' : ''}</button>
+                  ))}
+                </div>
+                <p className={cn('text-[11px]', dates.length ? 'text-gray-500' : 'text-red-600')}>
+                  {dates.length
+                    ? <>{dates.length} shift{dates.length === 1 ? '' : 's'}: {dates.slice(0, 4).map(d => format(parseISODate(d), 'EEE MMM d')).join(', ')}{dates.length > 4 ? ` … ${format(parseISODate(dates[dates.length - 1]), 'EEE MMM d, yyyy')}` : ''}{dates.length >= MAX_REPEATS ? ` (limit ${MAX_REPEATS})` : ''}</>
+                    : 'No dates match. Pick a weekday on or after the start date.'}
+                </p>
+              </>
+            )}
+          </div>
+
           {/* Dept + Location */}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -207,14 +270,7 @@ export function NewShiftModal({ defaultDate, onSave, onClose }: NewShiftModalPro
           {/* Color */}
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-2">Color</label>
-            <div className="flex items-center gap-2 flex-wrap">
-              {COLORS.map(c => (
-                <button key={c} onClick={() => update('color', c)}
-                  className={cn('h-7 w-7 rounded-full border-2 transition-all', form.color === c ? 'border-gray-800 scale-110' : 'border-transparent')}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </div>
+            <ColorField value={form.color} onChange={c => update('color', c)} />
           </div>
 
           {/* Notes */}
@@ -231,7 +287,7 @@ export function NewShiftModal({ defaultDate, onSave, onClose }: NewShiftModalPro
           <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
           <Button variant="primary" size="sm" onClick={handleSave} disabled={!isValid}
             leftIcon={<Plus size={13} />}>
-            Create Shift
+            {repeat && dates.length > 1 ? `Create ${dates.length} Shifts` : 'Create Shift'}
           </Button>
         </div>
       </div>

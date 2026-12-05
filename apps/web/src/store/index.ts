@@ -26,6 +26,13 @@ interface CalendarStore extends CalendarState {
   // Part of the day every calendar view shows.
   dayPart: DayPart;
   setDayPart: (part: DayPart) => void;
+  // Name filter and ordering shared by every view.
+  nameQuery: string;
+  setNameQuery: (q: string) => void;
+  nameSort: 'time' | 'az' | 'za';
+  setNameSort: (s: 'time' | 'az' | 'za') => void;
+  peopleSort: 'first' | 'last';
+  setPeopleSort: (s: 'first' | 'last') => void;
 }
 
 export type DayPart = 'all' | 'morning' | 'afternoon' | 'evening';
@@ -103,6 +110,12 @@ export const useCalendarStore = create<CalendarStore>()(
 
       dayPart: 'all',
       setDayPart: (part) => set((s) => { s.dayPart = part; }),
+      nameQuery: '',
+      setNameQuery: (q) => set((s) => { s.nameQuery = q; }),
+      nameSort: 'time',
+      setNameSort: (v) => set((s) => { s.nameSort = v; }),
+      peopleSort: 'first',
+      setPeopleSort: (v) => set((s) => { s.peopleSort = v; }),
     })),
     { name: 'CalendarStore' }
   )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  autoFill, checkAssignment, weekHours, regularWeekHours,
+  autoFill, checkAssignment, weekHours, regularWeekHours, regularDayHours,
   type EngineContext, type EngineEmployee, type EngineRule, type EngineShift, type EngineTaskType,
 } from './rule-engine';
 
@@ -22,6 +22,7 @@ const tasks: EngineTaskType[] = [
   { id: 'fedex', name: 'Outgoing Shipment FedEx', allowedWorkerTypeIds: [STAFF] },
   { id: 'audit', name: 'LibCal Equipment Audit', allowedEmployeeIds: ['dana'] },
   { id: 'brk', name: '15 Minute Break', isBreak: true },
+  { id: 'chat', name: 'LibAnswers', canOverlap: true },
 ];
 const workerTypes = [{ id: STAFF, name: 'Staff' }, { id: STUDENT, name: 'Student' }];
 
@@ -223,5 +224,64 @@ describe('regular shifts and weekly targets', () => {
     const cap = rule('MAX_HOURS_WEEK', 'hard', { hours: 20 }, { scopeWorkerTypes: [STUDENT] });
     const res = autoFill(slots, [emp('sam', STUDENT)], ctx(slots, [cap, target(20, STUDENT)]));
     expect(res.assignedCount).toBe(20);
+  });
+});
+
+describe('multitasking, split availability, and set lunches', () => {
+  it('lets anyone take a can-overlap task alongside other work, and counts the hour once', () => {
+    const desk = shift('2026-10-26', '09:00', '10:00', { taskTypeId: 'desk', assignedEmployeeIds: ['sam'] });
+    const chat = shift('2026-10-26', '09:00', '09:30', { taskTypeId: 'chat' });
+    expect(checkAssignment(chat, emp('sam', STUDENT), ctx([desk, chat]))).toEqual([]);
+    chat.assignedEmployeeIds = ['sam'];
+    expect(weekHours(ctx([desk, chat]), 'sam', '2026-10-26')).toBe(1);
+  });
+
+  it('warns (not blocks) on other overlaps, and Auto-Schedule never makes them', () => {
+    const desk = shift('2026-10-26', '09:00', '10:00', { taskTypeId: 'desk', assignedEmployeeIds: ['sam'] });
+    const other = shift('2026-10-26', '09:30', '10:30', { taskTypeId: 'desk' });
+    expect(checkAssignment(other, emp('sam', STUDENT), ctx([desk, other])).map(c => [c.code, c.severity])).toEqual([['DOUBLE_BOOKED', 'warn']]);
+    const res = autoFill([other], [emp('sam', STUDENT)], ctx([desk, other]));
+    expect(res.unfilled[0].reason).toBe('Everyone eligible is already working then.');
+  });
+
+  it('doubles up the person already on shift for a can-overlap task', () => {
+    const desk = shift('2026-10-26', '09:00', '10:00', { taskTypeId: 'desk', assignedEmployeeIds: ['sam'] });
+    const chat = shift('2026-10-26', '09:00', '09:30', { taskTypeId: 'chat' });
+    const res = autoFill([chat], [emp('amy', STUDENT), emp('sam', STUDENT)], ctx([desk, chat]));
+    expect(res.changes[0].employeeIds).toEqual(['sam']);
+  });
+
+  it('accepts more than one availability window in a day', () => {
+    const avail = { mon: { start: '09:00', end: '12:00', more: [{ start: '17:00', end: '20:00' }] } };
+    const evening = shift('2026-10-26', '18:00', '19:00');
+    const midday = shift('2026-10-26', '13:00', '14:00');
+    const c = ctx([evening, midday], [rule('PREFER_AVAILABILITY', 'hard', {})]);
+    expect(checkAssignment(evening, emp('sam', STUDENT, { weeklyAvailability: avail }), c)).toEqual([]);
+    expect(checkAssignment(midday, emp('sam', STUDENT, { weeklyAvailability: avail }), c)[0].message)
+      .toBe('Outside their availability (09:00–12:00, 17:00–20:00).');
+  });
+
+  it('books a set lunch exactly, keeps tasks out of it, and counts it unpaid', () => {
+    const day = { start: '08:00', end: '16:30', lunchStart: '13:00', lunchEnd: '13:45' };
+    expect(regularDayHours(day)).toBe(7.75);
+    const cory = emp('cory', STAFF, { regularHours: { mon: day } });
+    const during = shift('2026-10-26', '13:00', '14:00');
+    expect(checkAssignment(during, cory, ctx([during])).map(c => c.code)).toContain('OFF_SHIFT');
+    const res = autoFill([], [cory], ctx([]), { fillDates: ['2026-10-26'] });
+    expect(res.created.filter(s => s.title === 'Lunch').map(s => `${s.startTime}-${s.endTime}`)).toEqual(['13:00-13:45']);
+  });
+});
+
+import { repeatDates } from './recurrence';
+describe('recurring shifts', () => {
+  it('every other Tuesday for six months', () => {
+    const dates = repeatDates('2026-12-08', { everyWeeks: 2, weekdays: [2], until: '2027-06-08' });
+    expect(dates.slice(0, 3)).toEqual(['2026-12-08', '2026-12-22', '2027-01-05']);
+    expect(dates.at(-1)).toBe('2027-06-08');
+    expect(dates.length).toBe(14);
+  });
+  it('several weekdays, starting mid-week', () => {
+    expect(repeatDates('2026-12-09', { everyWeeks: 1, weekdays: [1, 3], until: '2026-12-21' }))
+      .toEqual(['2026-12-09', '2026-12-14', '2026-12-16', '2026-12-21']);
   });
 });

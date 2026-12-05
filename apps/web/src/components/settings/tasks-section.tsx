@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { ColorField } from '@/components/ui/color-field';
 import { Plus, Trash2, Loader2, Pencil, Coffee, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -70,6 +71,7 @@ export function TasksSection() {
                   <p className="text-sm text-gray-900 truncate flex items-center gap-1.5">
                     {t.name}
                     {t.isBreak && <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700"><Coffee size={10} /> Break</span>}
+                    {t.canOverlap && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">Multitask</span>}
                   </p>
                   <p className="text-xs text-gray-500 truncate">Who: {eligibilityLabel(t, workerTypes)}</p>
                 </div>
@@ -104,6 +106,7 @@ function TaskModal({ task, employees, onClose, onSaved }: {
     description: task?.description ?? '',
     color: task?.color ?? COLORS[taskTypes.length % COLORS.length],
     isBreak: task?.isBreak ?? false,
+    canOverlap: task?.canOverlap ?? false,
     allowedWorkerTypeIds: task?.allowedWorkerTypeIds ?? [],
     allowedEmployeeIds: task?.allowedEmployeeIds ?? [],
   });
@@ -149,17 +152,22 @@ function TaskModal({ task, employees, onClose, onSaved }: {
             <input autoFocus value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
               placeholder="e.g. #LN1 Desk" className={inputCls} />
           </Field>
-          <div className="flex gap-1 pb-1.5">
-            {COLORS.map(c => (
-              <button key={c} type="button" onClick={() => setForm(f => ({ ...f, color: c }))} aria-label={`Use color ${c}`} aria-pressed={form.color === c}
-                className={cn('h-6 w-6 rounded-full', form.color === c && 'ring-2 ring-offset-1 ring-gray-400')} style={{ backgroundColor: c }} />
-            ))}
-          </div>
         </div>
+        <Field label="Color">
+          <ColorField value={form.color} onChange={c => setForm(f => ({ ...f, color: c }))} />
+        </Field>
         <Field label="Description (optional)">
           <input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
             placeholder="What the person does" className={inputCls} />
         </Field>
+        <label className="flex items-start gap-2.5 text-sm text-gray-700">
+          <input type="checkbox" checked={form.canOverlap} onChange={e => setForm(f => ({ ...f, canOverlap: e.target.checked }))}
+            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600" />
+          <span>
+            <span className="font-medium">Can be done alongside other work</span>
+            <span className="block text-xs text-gray-500">E.g. answering LibAnswers while on the desk. People can be on this and another shift at the same time, Auto-Schedule may double them up, and the overlap counts once toward their hours.</span>
+          </span>
+        </label>
         <label className="flex items-start gap-2.5 text-sm text-gray-700">
           <input type="checkbox" checked={form.isBreak} onChange={e => setForm(f => ({ ...f, isBreak: e.target.checked }))}
             className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600" />

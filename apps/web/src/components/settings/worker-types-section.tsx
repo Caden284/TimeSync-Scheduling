@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ColorField } from '@/components/ui/color-field';
+import { ColorDot } from '@/components/ui/color-dot';
 import { Plus, Trash2, Loader2, Check, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { confirmDialog } from '@/components/ui/confirm-dialog';
@@ -71,23 +73,18 @@ export function WorkerTypesSection() {
             <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}
               placeholder="e.g. Graduate Assistant" className={inputCls} />
           </Field>
-          <div className="flex gap-1 pb-1.5">
-            {COLORS.slice(0, 6).map(c => (
-              <button key={c} onClick={() => setColor(c)} aria-label={`Use color ${c}`} aria-pressed={color === c}
-                className={cn('h-6 w-6 rounded-full', color === c && 'ring-2 ring-offset-1 ring-gray-400')} style={{ backgroundColor: c }} />
-            ))}
-          </div>
           <Button variant="primary" size="sm" onClick={add} loading={busy === 'add'} disabled={!name.trim()} leftIcon={<Plus size={13} />}>
             Add
           </Button>
         </div>
+        <ColorField value={color} onChange={setColor} />
         {workerTypes.length === 0 ? (
           <p className="text-sm text-gray-500">No worker types yet.</p>
         ) : (
           <ul className="divide-y divide-gray-100 -mx-1">
             {workerTypes.map(w => (
               <li key={w.id} className="flex items-center gap-3 px-1 py-2.5">
-                <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: w.color }} />
+                <ColorDot color={w.color} label={w.name} onChange={c => run(w.id, () => updateWorkerType(w.id, { color: c }), 'Could not change the color')} />
                 {editing?.id === w.id ? (
                   <>
                     <input autoFocus value={editing.name} aria-label="Worker type name"

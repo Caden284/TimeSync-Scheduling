@@ -10,7 +10,7 @@ import { createShifts, createTaskType, deleteShifts, setManyShiftAssignments } f
 import { loadSchedulingContext } from '@/lib/scheduling';
 import { addDaysISO } from '@/lib/dates';
 import {
-  autoFill, canDoTask, hasRegularHours, hoursTarget, staffTarget, taskOf, workHours,
+  autoFill, canDoTask, hasRegularHours, hoursByPerson, hoursTarget, staffTarget, taskOf,
   type AutoFillResult, type EngineContext, type EngineEmployee, type EngineShift,
 } from '@/lib/rule-engine';
 import { cn } from '@/lib/utils';
@@ -103,11 +103,7 @@ export function AutoScheduleModal({ weekStart, weekEnd, weekLabel, scope = 'all'
 
     // Paid hours per person once the plan is saved.
     const changed = new Map(result.changes.map(c => [c.shiftId, c.employeeIds]));
-    const totals = new Map<string, number>();
-    for (const s of [...shifts, ...result.created]) {
-      if (!inWeek(s)) continue;
-      for (const id of changed.get(s.id) ?? s.assignedEmployeeIds) totals.set(id, (totals.get(id) ?? 0) + workHours(work, s));
-    }
+    const totals = hoursByPerson(work, [...shifts, ...result.created].filter(inWeek), s => changed.get(s.id) ?? s.assignedEmployeeIds);
     setHours(employees.filter(e => e.isActive !== false).map(e => ({
       id: e.id, name: `${e.firstName} ${e.lastName}`.trim(), group: typeName(e.workerTypeId),
       hours: totals.get(e.id) ?? 0, target: hoursTarget(e, ctx.rules), regular: hasRegularHours(e),
