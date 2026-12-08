@@ -39,7 +39,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
@@ -59,8 +59,8 @@ export default function LoginPage() {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-gray-400 mb-1.5">Email address</label>
-            <input
+            <label htmlFor="login-email-address" className="block text-xs font-semibold text-gray-400 mb-1.5">Email address</label>
+            <input id="login-email-address"
               type="email" required value={email} onChange={e => setEmail(e.target.value)}
               placeholder="you@organization.com" autoFocus
               className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
@@ -69,13 +69,13 @@ export default function LoginPage() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-gray-400">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-semibold text-gray-400">Password</label>
               <Link href="/forgot-password" className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
                 Forgot your password?
               </Link>
             </div>
             <div className="relative">
-              <input
+              <input id="login-password"
                 type={showPw ? 'text' : 'password'} required value={password}
                 onChange={e => setPassword(e.target.value)} placeholder="••••••••"
                 className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 pr-11 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"

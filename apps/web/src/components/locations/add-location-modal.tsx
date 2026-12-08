@@ -36,7 +36,7 @@ export function AddLocationModal({ onClose, onSaved }: Props) {
         </Button>
       </>}>
       <div className="space-y-4">
-        {error && <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
         <div><label className={labelCls}>Location Name *</label>
           <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Main Branch" className={inputCls} autoFocus /></div>
         <div><label className={labelCls}>Street Address</label>

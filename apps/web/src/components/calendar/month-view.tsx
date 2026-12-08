@@ -8,16 +8,18 @@ import {
   startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth,
 } from 'date-fns';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { callOutHours, callOutsOn, isSick, outOnShift, type CallOut } from '@/lib/callouts';
 
 interface MonthViewProps {
   shifts: Shift[];
   onShiftClick: (shift: Shift) => void;
   onCreateShift?: (date: string) => void;
+  callOuts?: CallOut[];
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProps) {
+export function MonthView({ shifts, onShiftClick, onCreateShift, callOuts = [] }: MonthViewProps) {
   const { currentDate, setCurrentDate, setView } = useCalendarStore();
   const pivot = parseISO(currentDate + 'T00:00:00');
 
@@ -61,7 +63,7 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
           <ChevronRight size={16} className="text-gray-600" />
         </button>
         <button onClick={goToday} className="ml-2 text-xs text-indigo-600 font-medium hover:underline">Today</button>
-        <div className="ml-auto text-xs text-gray-400">
+        <div className="ml-auto text-xs text-gray-500">
           {shifts.length} shift{shifts.length !== 1 ? 's' : ''} this period
         </div>
       </div>
@@ -69,7 +71,7 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
       {/* Day-of-week header */}
       <div className="grid grid-cols-7 border-b border-gray-100">
         {WEEKDAYS.map(d => (
-          <div key={d} className="py-2 text-center text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
+          <div key={d} className="py-2 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-wide">
             {d}
           </div>
         ))}
@@ -83,6 +85,8 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
           const inMonth  = isSameMonth(day, pivot);
           const today    = isToday(day);
           const MAX_SHOW = 3;
+          const out = callOutsOn(callOuts, dateStr);
+          const sick = out.filter(isSick);
 
           return (
             <div key={dateStr}
@@ -104,7 +108,7 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
                       ? 'bg-indigo-600 text-white'
                       : inMonth
                         ? 'text-gray-700 hover:bg-gray-100'
-                        : 'text-gray-300',
+                        : 'text-gray-400',
                   )}
                 >
                   {format(day, 'd')}
@@ -112,7 +116,7 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
                 {inMonth && (
                   <button
                     onClick={() => onCreateShift?.(dateStr)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"
+                    className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded text-gray-500 hover:text-indigo-600 hover:bg-indigo-50"
                   >
                     <Plus size={11} />
                   </button>
@@ -121,16 +125,25 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
 
               {/* Shift chips */}
               <div className="flex flex-col gap-0.5 px-1 pb-1 overflow-hidden flex-1">
+                {out.length > 0 && (
+                  <p className={cn('truncate rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight', sick.length ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700')}
+                    title={out.map(c => `${c.employeeName}: ${c.leaveType ?? 'Time off'}, ${callOutHours(c)}`).join('\n')}>
+                    {sick.length ? '🤒 ' : ''}{out.length === 1 ? `${out[0].employeeName} out` : `${out.length} people out`}
+                  </p>
+                )}
                 {dayShifts.slice(0, MAX_SHOW).map(shift => {
                   const color = shift.color ?? '#6366f1';
+                  const cover = outOnShift(shift, callOuts).length > 0;
                   return (
                     <button
                       key={shift.id}
                       onClick={() => onShiftClick(shift)}
-                      className="w-full text-left rounded px-1.5 py-0.5 text-[10px] font-medium truncate hover:opacity-80 transition-opacity leading-tight"
-                      style={{ backgroundColor: `${color}20`, color }}
+                      className={cn('w-full text-left rounded px-1.5 py-0.5 text-[10px] font-medium truncate hover:opacity-80 transition-opacity leading-tight text-gray-800', cover && 'ring-1 ring-red-500')}
+                      style={{ backgroundColor: `${color}26` }}
+                      aria-label={`${shift.title ?? 'Shift'} at ${shift.startTime.slice(0, 5)}${cover ? ', needs cover' : ''}`}
                     >
-                      {shift.startTime.slice(0, 5)} {shift.title ?? 'Shift'}
+                      <span className="inline-block h-1.5 w-1.5 rounded-full align-middle mr-1" style={{ backgroundColor: color }} />
+                      {shift.startTime.slice(0, 5)} {shift.title ?? 'Shift'}{shift.isEvent ? ' · Event' : ''}
                     </button>
                   );
                 })}
@@ -140,7 +153,7 @@ export function MonthView({ shifts, onShiftClick, onCreateShift }: MonthViewProp
                       setCurrentDate(dateStr);
                       setView('day');
                     }}
-                    className="text-[10px] text-gray-400 hover:text-indigo-600 text-left px-1.5 leading-tight"
+                    className="text-[10px] text-gray-500 hover:text-indigo-600 text-left px-1.5 leading-tight"
                   >
                     +{dayShifts.length - MAX_SHOW} more
                   </button>

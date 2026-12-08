@@ -122,7 +122,7 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
           </p>
         </div>
         <button onClick={onClose} aria-label="Close shift details"
-          className="p-1 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors">
+          className="p-1 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-600 transition-colors">
           <X size={16} />
         </button>
       </div>
@@ -130,22 +130,22 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
       <div className="flex-1 overflow-y-auto">
         {/* Shift info */}
         <div className="px-4 py-4 border-b border-gray-100 space-y-3">
-          <InfoRow icon={<Clock size={14} className="text-gray-400" />}>
+          <InfoRow icon={<Clock size={14} className="text-gray-500" />}>
             <span className="text-sm font-medium text-gray-900">{formatShiftTime(shift.startTime, shift.endTime)}</span>
             <span className="text-xs text-gray-500 ml-1">({formatHours(shift.durationHours)})</span>
           </InfoRow>
           {task && (
-            <InfoRow icon={task.isBreak ? <Coffee size={14} className="text-amber-500" /> : <ListChecks size={14} className="text-gray-400" />}>
+            <InfoRow icon={task.isBreak ? <Coffee size={14} className="text-amber-500" /> : <ListChecks size={14} className="text-gray-500" />}>
               <span className="text-sm text-gray-900">{task.name}</span>
               <span className="text-xs text-gray-500 ml-1">· {eligibilityLabel(task, workerTypes)}</span>
             </InfoRow>
           )}
           {shift.location?.name && (
-            <InfoRow icon={<MapPin size={14} className="text-gray-400" />}>
+            <InfoRow icon={<MapPin size={14} className="text-gray-500" />}>
               <span className="text-sm text-gray-900">{shift.location.name}</span>
             </InfoRow>
           )}
-          <InfoRow icon={<Users size={14} className="text-gray-400" />}>
+          <InfoRow icon={<Users size={14} className="text-gray-500" />}>
             <div className="flex items-center gap-2 flex-1">
               <div className="flex-1 rounded-full bg-gray-100 h-1.5 overflow-hidden">
                 <div className="h-full rounded-full transition-all" style={{
@@ -162,7 +162,7 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
             </Badge>
             <Badge variant="default">{shift.shiftType}</Badge>
             {shift.crossesMidnight && <Badge variant="purple">Overnight</Badge>}
-            {shift.seriesId && <Badge variant="info">Repeats</Badge>}
+            {shift.isEvent ? <Badge variant="info">Event · date range</Badge> : shift.seriesId && <Badge variant="info">Repeats</Badge>}
           </div>
         </div>
 
@@ -192,7 +192,7 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
                   </p>
                   <button onClick={() => unassign(a.employeeId)} disabled={saving !== null}
                     aria-label={`Remove ${a.employee?.firstName ?? 'employee'} from shift`}
-                    className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40">
+                    className="p-1 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40">
                     {saving === a.employeeId ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
                   </button>
                 </div>
@@ -207,10 +207,10 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Add someone</h3>
               <button onClick={() => { setPicking(false); setConfirmWarn(null); }}
-                className="text-xs text-gray-400 hover:text-gray-600">Done</button>
+                className="text-xs text-gray-500 hover:text-gray-600">Done</button>
             </div>
             <div className="relative mb-2">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search staff…"
                 className="w-full rounded-lg border border-gray-200 pl-8 pr-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
@@ -241,7 +241,7 @@ export function ShiftDetailPanel({ shift, onClose, onEdit, onDelete, onShiftUpda
                         <ul className="mt-1 ml-[22px] space-y-0.5">
                           {c.conflicts.map((x, i) => (
                             <li key={i} className={cn('text-[11px] leading-snug', x.severity === 'block' ? 'text-red-600' : 'text-amber-700')}>
-                              {x.message}{x.ruleName ? <span className="text-gray-400"> · {x.ruleName}</span> : null}
+                              {x.message}{x.ruleName ? <span className="text-gray-500"> · {x.ruleName}</span> : null}
                             </li>
                           ))}
                         </ul>

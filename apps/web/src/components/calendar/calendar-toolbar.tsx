@@ -11,7 +11,6 @@ const VIEWS: { id: CalendarView; label: string }[] = [
   { id: 'day',            label: 'Day' },
   { id: 'week',           label: 'Week' },
   { id: 'month',          label: 'Month' },
-  { id: 'timeline',       label: 'Timeline' },
   { id: 'staff_timeline', label: 'Staff' },
 ];
 
@@ -36,7 +35,7 @@ export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, on
 
   const rangeLabel = (view === 'day' || view === 'staff_timeline')
     ? format(parsedDate, 'MMMM d, yyyy')
-    : (view === 'week' || view === 'department' || view === 'timeline')
+    : view === 'week'
     ? formatDateRange(format(weekStart, 'yyyy-MM-dd'), format(weekEnd, 'yyyy-MM-dd'))
     : format(parsedDate, 'MMMM yyyy');
 
@@ -81,11 +80,11 @@ export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, on
 
       {/* Filter and sort by name */}
       <div className="relative">
-        <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
+        <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
         <input value={nameQuery} onChange={e => setNameQuery(e.target.value)} placeholder="Filter by name"
           aria-label="Filter shifts by name" className="h-8 w-40 rounded-lg border border-gray-200 bg-white pl-7 pr-6 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         {nameQuery && (
-          <button onClick={() => setNameQuery('')} aria-label="Clear name filter" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X size={12} /></button>
+          <button onClick={() => setNameQuery('')} aria-label="Clear name filter" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"><X size={12} /></button>
         )}
       </div>
       {view === 'staff_timeline' ? (
@@ -148,7 +147,7 @@ export function CalendarToolbar({ onClearWeek, onFillPreset, isFillingPreset, on
             <span className="h-1.5 w-1.5 rounded-full bg-green-500" /> Published
           </span>
           <button onClick={onUnpublish} disabled={isPublishing}
-            className="text-xs text-gray-400 hover:text-gray-700 underline-offset-2 hover:underline disabled:opacity-50">
+            className="text-xs text-gray-500 hover:text-gray-700 underline-offset-2 hover:underline disabled:opacity-50">
             Unpublish
           </button>
         </div>

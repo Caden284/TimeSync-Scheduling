@@ -89,7 +89,7 @@ export function ShiftCard({ shift, compact, selected, highlighted, onClick, onDr
               max={3}
               size="xs"
             />
-            <span className="text-[9px] text-gray-400 font-medium">
+            <span className="text-[9px] text-gray-500 font-medium">
               {assignedCount}/{shift.minStaff}
             </span>
           </div>

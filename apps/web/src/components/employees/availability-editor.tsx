@@ -40,13 +40,13 @@ export function AvailabilityEditor({ value, onChange, tone = 'light' }: {
                     <input type="time" value={w.start} aria-label={`${label} window ${i + 1} start`}
                       onChange={e => setWindows(key, list.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))}
                       className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
-                    <span className="text-gray-400 text-xs">to</span>
+                    <span className="text-gray-500 text-xs">to</span>
                     <input type="time" value={w.end} aria-label={`${label} window ${i + 1} end`}
                       onChange={e => setWindows(key, list.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))}
                       className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
                     {list.length > 1 && (
                       <button type="button" onClick={() => setWindows(key, list.filter((_, j) => j !== i))}
-                        aria-label={`Remove ${label} window ${i + 1}`} className="rounded p-0.5 text-gray-400 hover:text-red-600 hover:bg-red-50">
+                        aria-label={`Remove ${label} window ${i + 1}`} className="rounded p-0.5 text-gray-500 hover:text-red-600 hover:bg-red-50">
                         <X size={12} />
                       </button>
                     )}
@@ -57,7 +57,7 @@ export function AvailabilityEditor({ value, onChange, tone = 'light' }: {
                   <Plus size={11} /> Add another time
                 </button>
               </div>
-            ) : <span className="pt-1 text-xs text-gray-400">Not available</span>}
+            ) : <span className="pt-1 text-xs text-gray-500">Not available</span>}
           </div>
         );
       })}

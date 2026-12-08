@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
 import { useAppStore } from '@/store';
 import { cn } from '@/lib/utils';
-import { Plus, Check, X, Clock, Calendar } from 'lucide-react';
+import { Plus, Check, X, Clock, Calendar, Undo2, Thermometer } from 'lucide-react';
+import { formatTime } from '@/lib/utils';
 import { CopilotPanel } from '@/components/copilot/copilot-panel';
 import { AuthGuard } from '@/components/auth/auth-guard';
 import { NewRequestModal } from '@/components/time-off/new-request-modal';
@@ -26,6 +27,8 @@ interface TimeOffRequest {
   reason: string;
   status: 'pending' | 'approved' | 'denied';
   submittedAt: string;
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 const STATUS_MAP = {
@@ -47,7 +50,7 @@ export default function TimeOffPage() {
   const [requests, setRequests] = useState<TimeOffRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'denied'>('all');
-  const [showNewModal, setShowNewModal] = useState(false);
+  const [showNewModal, setShowNewModal] = useState<false | 'request' | 'callout'>(false);
   const [actioning, setActioning] = useState<string | null>(null);
   const [employees, setEmployees] = useState<any[]>([]);
   const [section, setSection] = useState<'leave' | 'shifts'>('leave');
@@ -76,6 +79,8 @@ export default function TimeOffPage() {
           endDate: d.endDate,
           reason: d.reason ?? '',
           status: d.status,
+          startTime: d.startTime,
+          endTime: d.endTime,
           submittedAt: d.createdAt?.split('T')[0] ?? '',
         })));
       })
@@ -99,6 +104,21 @@ export default function TimeOffPage() {
     }
   }
 
+  // Puts a decided request back to pending; the employee is notified and it
+  // can be approved or denied again.
+  async function undo(id: string) {
+    setActioning(id);
+    try {
+      await updateTimeOffStatus(id, 'pending');
+      setRequests(prev => prev.map(r => r.id === id ? { ...r, status: 'pending' as const } : r));
+      addToast({ type: 'info', title: 'Decision undone', message: 'The request is pending again.' });
+    } catch (e: any) {
+      addToast({ type: 'error', title: 'Could not undo', message: e?.message });
+    } finally {
+      setActioning(null);
+    }
+  }
+
   async function deny(id: string) {
     setActioning(id);
     try {
@@ -114,23 +134,29 @@ export default function TimeOffPage() {
 
   return (
     <AuthGuard requiredRole="supervisor">
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar
           title="Time Off"
           subtitle={`${pendingCount} request${pendingCount !== 1 ? 's' : ''} pending approval`}
           actions={
-            <Button variant="primary" size="sm" leftIcon={<Plus size={13} />} className="text-xs"
-              onClick={() => setShowNewModal(true)}>
-              New Request
-            </Button>
+            <>
+              <Button variant="secondary" size="sm" leftIcon={<Thermometer size={13} />} className="text-xs"
+                onClick={() => setShowNewModal('callout')}>
+                Log call-out
+              </Button>
+              <Button variant="primary" size="sm" leftIcon={<Plus size={13} />} className="text-xs"
+                onClick={() => setShowNewModal('request')}>
+                New Request
+              </Button>
+            </>
           }
         />
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <div role="tablist" aria-label="Request type" className="flex gap-1 mb-5 border-b border-gray-200">
-              {([['leave', 'Time off'], ['shifts', 'Shift give-aways']] as const).map(([id, text]) => (
+              {([['leave', 'Time off'], ['shifts', 'Give-aways & swaps']] as const).map(([id, text]) => (
                 <button key={id} role="tab" aria-selected={section === id} onClick={() => setSection(id)}
                   className={cn('px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
                     section === id ? 'border-indigo-500 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-700')}>
@@ -181,7 +207,7 @@ export default function TimeOffPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {loading && (
-                    <tr><td colSpan={7} className="py-12 text-center text-sm text-gray-400">Loading…</td></tr>
+                    <tr><td colSpan={7} className="py-12 text-center text-sm text-gray-500">Loading…</td></tr>
                   )}
                   {!loading && filtered.length === 0 && (
                     <tr><td colSpan={7} className="py-12 text-center">
@@ -190,7 +216,7 @@ export default function TimeOffPage() {
                         {requests.length === 0 ? 'No time-off requests yet' : `No ${filter} requests`}
                       </p>
                       {requests.length === 0 && (
-                        <p className="text-xs text-gray-400">Click &ldquo;New Request&rdquo; to submit one.</p>
+                        <p className="text-xs text-gray-500">Click &ldquo;New Request&rdquo; to submit one.</p>
                       )}
                     </td></tr>
                   )}
@@ -209,9 +235,12 @@ export default function TimeOffPage() {
                       </td>
                       <td className="py-3 px-4 text-gray-700">
                         <div className="flex items-center gap-1.5">
-                          <Calendar size={12} className="text-gray-400" />
+                          <Calendar size={12} className="text-gray-500" />
                           {req.startDate === req.endDate ? req.startDate : `${req.startDate} → ${req.endDate}`}
                         </div>
+                        {req.startTime && req.endTime && (
+                          <p className="mt-0.5 text-xs text-gray-500">{formatTime(req.startTime)}–{formatTime(req.endTime)} each day</p>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-gray-600 max-w-[160px] truncate">{req.reason || '—'}</td>
                       <td className="py-3 px-4 text-gray-500 text-xs">{req.submittedAt}</td>
@@ -231,7 +260,11 @@ export default function TimeOffPage() {
                             </button>
                           </div>
                         ) : (
-                          <span className="text-xs text-gray-400">—</span>
+                          <button onClick={() => undo(req.id)} disabled={actioning === req.id}
+                            aria-label={`Undo the decision on ${req.employeeName}'s request`}
+                            className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors">
+                            <Undo2 size={11} /> Undo
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -247,11 +280,12 @@ export default function TimeOffPage() {
 
       {showNewModal && (
         <NewRequestModal
+          mode={showNewModal}
           employees={employees}
           onClose={() => setShowNewModal(false)}
           onSaved={req => {
             setRequests(prev => [req, ...prev]);
-            addToast({ type: 'success', title: 'Time-off request submitted' });
+            addToast({ type: 'success', title: showNewModal === 'callout' ? 'Call-out logged' : 'Time-off request submitted', message: showNewModal === 'callout' ? 'It now shows on the schedule.' : undefined });
           }}
         />
       )}

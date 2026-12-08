@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/database';
 
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 // Supabase now calls this the "publishable" key; older projects call it the anon key.
@@ -13,7 +14,7 @@ if (!isSupabaseConfigured && typeof window !== 'undefined') {
 
 // Client-side Supabase client (session persisted in localStorage).
 // Placeholder values keep `next build` from crashing when env vars are absent.
-export const supabase = createClient(
+export const supabase = createClient<Database>(
   SUPABASE_URL || 'http://localhost:54321',
   SUPABASE_PUBLISHABLE_KEY || 'missing-publishable-key',
 );
@@ -25,7 +26,6 @@ export const TABLES = {
   LOCATIONS:              'locations',
   EMPLOYEES:              'employees',
   SHIFTS:                 'shifts',
-  SHIFT_ASSIGNMENTS:      'shift_assignments',
   TIME_OFF_REQUESTS:      'time_off_requests',
   SCHEDULES:              'schedules',
   USER_PROFILES:          'user_profiles',
@@ -36,8 +36,11 @@ export const TABLES = {
   NOTIFICATIONS:          'notifications',
   WORKER_TYPES:           'worker_types',
   TASK_TYPES:             'task_types',
+  EMPLOYEE_SEASON_HOURS:  'employee_season_hours',
   SHIFT_REQUESTS:         'shift_requests',
-} as const;
+} as const satisfies Record<string, TableName>;
+
+export type TableName = keyof Database['public']['Tables'];
 
 // Authorization header for calls to our own Next.js API routes.
 export async function authHeaders(): Promise<Record<string, string>> {
@@ -59,7 +62,9 @@ export function fromRow<T = any>(row: Record<string, any>): T {
 }
 
 // Drops undefined values so partial updates leave untouched columns alone.
-export function toRow(obj: Record<string, any>): Record<string, any> {
+// The keys are converted at run time, so the result is typed loosely; reads
+// and filters still type-check against the generated schema.
+export function toRow(obj: Record<string, any>): any {
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[toSnakeKey(k)] = v;
   return out;

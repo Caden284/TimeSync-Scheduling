@@ -5,11 +5,13 @@ import { useCalendarStore } from '@/store';
 import type { Shift } from '@/types';
 import { format, parseISO, isToday } from 'date-fns';
 import { Plus } from 'lucide-react';
+import { callOutHours, callOutsOn, isSick, outOnShift, type CallOut } from '@/lib/callouts';
 
 interface DayViewProps {
   shifts: Shift[];
   onShiftClick: (shift: Shift) => void;
   onCreateShift?: (date: string) => void;
+  callOuts?: CallOut[];
 }
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6am–11pm
@@ -19,13 +21,14 @@ function timeToMinutes(t: string) {
   return h * 60 + m;
 }
 
-export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
+export function DayView({ shifts, onShiftClick, onCreateShift, callOuts = [] }: DayViewProps) {
   const { currentDate } = useCalendarStore();
   const date = parseISO(currentDate + 'T00:00:00');
   const dateStr = format(date, 'yyyy-MM-dd');
   const today = isToday(date);
 
   const dayShifts = shifts.filter(s => s.date === dateStr);
+  const out = callOutsOn(callOuts, dateStr);
 
   // Sort shifts by start time
   const sorted = [...dayShifts].sort((a, b) =>
@@ -65,7 +68,7 @@ export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
         </div>
         <div>
           <p className={cn('text-base font-bold', today ? 'text-indigo-700' : 'text-gray-900')}>{format(date, 'EEEE')}</p>
-          <p className="text-xs text-gray-400">{format(date, 'MMMM yyyy')} · {dayShifts.length} shift{dayShifts.length !== 1 ? 's' : ''}</p>
+          <p className="text-xs text-gray-500">{format(date, 'MMMM yyyy')} · {dayShifts.length} shift{dayShifts.length !== 1 ? 's' : ''}</p>
         </div>
         <button
           onClick={() => onCreateShift?.(dateStr)}
@@ -75,13 +78,23 @@ export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
         </button>
       </div>
 
+      {out.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-b border-gray-100 px-6 py-2" aria-label="Out today">
+          {out.map(c => (
+            <span key={c.id} className={cn('rounded px-2 py-0.5 text-xs font-medium', isSick(c) ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700')}>
+              {isSick(c) ? '🤒 Out sick' : c.leaveType ?? 'Off'}: {c.employeeName} · {callOutHours(c)}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Time grid */}
       <div className="flex flex-1 overflow-y-auto">
         {/* Hour labels */}
         <div className="w-16 flex-shrink-0 border-r border-gray-100 select-none">
           {HOURS.map(h => (
             <div key={h} style={{ height: ROW_H }} className="flex items-start justify-end pr-3 pt-1">
-              <span className="text-[10px] font-medium text-gray-400">
+              <span className="text-[10px] font-medium text-gray-500">
                 {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
               </span>
             </div>
@@ -134,6 +147,7 @@ export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
               const colCount = columns.length;
               const width = `calc((100% - 8px) / ${colCount})`;
               const left  = `calc(${colIdx} * (100% - 8px) / ${colCount} + 4px)`;
+              const needsCover = outOnShift(shift, callOuts);
 
               return (
                 <div
@@ -157,7 +171,15 @@ export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
                       {shift.startTime.slice(0,5)} – {shift.endTime.slice(0,5)}
                     </p>
                     {shift.department?.name && (
-                      <p className="text-[10px] text-gray-400 mt-0.5 truncate">{shift.department.name}</p>
+                      <p className="text-[10px] text-gray-500 mt-0.5 truncate">{shift.department.name}</p>
+                    )}
+                    {shift.isEvent && (
+                      <span className="mt-0.5 w-fit rounded bg-purple-100 px-1 text-[9px] font-semibold text-purple-800">Event</span>
+                    )}
+                    {needsCover.length > 0 && (
+                      <p className="mt-0.5 text-[10px] font-semibold text-red-700 truncate">
+                        Needs cover: {needsCover.map(c => c.employeeName).join(', ')} out
+                      </p>
                     )}
                     {shift.isOpen && (
                       <span className="mt-auto text-[9px] font-bold text-amber-600 uppercase tracking-wide">Open</span>
@@ -172,8 +194,8 @@ export function DayView({ shifts, onShiftClick, onCreateShift }: DayViewProps) {
           {dayShifts.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center">
-                <p className="text-sm text-gray-400">No shifts on {format(date, 'MMMM d')}</p>
-                <p className="text-xs text-gray-300 mt-1">Click &quot;Add Shift&quot; to create one</p>
+                <p className="text-sm text-gray-500">No shifts on {format(date, 'MMMM d')}</p>
+                <p className="text-xs text-gray-500 mt-1">Click &quot;Add Shift&quot; to create one</p>
               </div>
             </div>
           )}

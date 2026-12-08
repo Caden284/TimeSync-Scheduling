@@ -64,7 +64,7 @@ export default function EmployeesPage() {
 
   return (
     <AuthGuard>
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar
@@ -84,7 +84,7 @@ export default function EmployeesPage() {
               {/* Search & filters */}
               <div className="flex items-center gap-3 mb-3">
                 <div className="relative flex-1 max-w-sm">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
                   <input type="text" placeholder="Search employees…" value={search}
                     onChange={e => setSearch(e.target.value)}
                     className="w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -119,7 +119,7 @@ export default function EmployeesPage() {
                     ))}
                   </>}
                   {(filterType !== 'all' || filterWorker !== 'all') && (
-                    <button onClick={() => { setFilterType('all'); setFilterWorker('all'); }} className="ml-auto text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1">
+                    <button onClick={() => { setFilterType('all'); setFilterWorker('all'); }} className="ml-auto text-xs text-gray-500 hover:text-gray-600 flex items-center gap-1">
                       <X size={11} /> Clear
                     </button>
                   )}
@@ -138,16 +138,16 @@ export default function EmployeesPage() {
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {loadingEmployees && (
-                      <tr><td colSpan={5} className="py-12 text-center text-sm text-gray-400">Loading…</td></tr>
+                      <tr><td colSpan={5} className="py-12 text-center text-sm text-gray-500">Loading…</td></tr>
                     )}
                     {!loadingEmployees && employees.length === 0 && (
                       <tr><td colSpan={5} className="py-12 text-center">
                         <p className="text-sm font-medium text-gray-700 mb-1">No employees yet</p>
-                        <p className="text-xs text-gray-400">Click &ldquo;Add Employee&rdquo; to add your first team member.</p>
+                        <p className="text-xs text-gray-500">Click &ldquo;Add Employee&rdquo; to add your first team member.</p>
                       </td></tr>
                     )}
                     {!loadingEmployees && employees.length > 0 && filtered.length === 0 && (
-                      <tr><td colSpan={5} className="py-12 text-center text-sm text-gray-400">
+                      <tr><td colSpan={5} className="py-12 text-center text-sm text-gray-500">
                         No employees match your search.
                       </td></tr>
                     )}
@@ -170,7 +170,7 @@ export default function EmployeesPage() {
                           </td>
                           <td className="py-3 px-4 text-gray-700">
                             <p className="text-sm">{emp.role ?? emp.primaryRole?.name ?? '—'}</p>
-                            <p className="text-xs text-gray-400">{emp.departmentName ?? emp.primaryDept?.name ?? ''}</p>
+                            <p className="text-xs text-gray-500">{emp.departmentName ?? emp.primaryDept?.name ?? ''}</p>
                           </td>
                           <td className="py-3 px-4">
                             <div className="flex flex-wrap gap-1">
@@ -193,7 +193,7 @@ export default function EmployeesPage() {
                           <td className="py-3 px-4" onClick={e => e.stopPropagation()}>
                             <button onClick={() => { setSelectedEmp(emp); setShowEditModal(true); }}
                               aria-label={`Edit ${emp.firstName} ${emp.lastName}`}
-                              className="p-1 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors">
+                              className="p-1 rounded-lg text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors">
                               <Edit2 size={14} />
                             </button>
                           </td>
@@ -213,22 +213,22 @@ export default function EmployeesPage() {
                 <div className="flex items-start justify-between mb-3">
                   <Avatar firstName={selectedEmp.firstName} lastName={selectedEmp.lastName}
                     color={selectedEmp.displayColor ?? '#6366f1'} size="lg" />
-                  <button onClick={() => setSelectedEmp(null)} className="p-1 text-gray-400 hover:text-gray-600"><X size={16} /></button>
+                  <button onClick={() => setSelectedEmp(null)} className="p-1 text-gray-500 hover:text-gray-600"><X size={16} /></button>
                 </div>
                 <h2 className="text-base font-bold text-gray-900">{selectedEmp.firstName} {selectedEmp.lastName}</h2>
                 <p className="text-xs text-gray-500 mt-0.5">{selectedEmp.role ?? selectedEmp.primaryRole?.name ?? 'Staff'}</p>
-                <p className="text-xs text-gray-400">{selectedEmp.departmentName ?? selectedEmp.primaryDept?.name ?? ''}</p>
+                <p className="text-xs text-gray-500">{selectedEmp.departmentName ?? selectedEmp.primaryDept?.name ?? ''}</p>
               </div>
               <div className="p-5 space-y-4">
                 <div className="space-y-2">
                   {selectedEmp.email && (
                     <div className="flex items-center gap-2 text-xs text-gray-700">
-                      <Mail size={13} className="text-gray-400" />{selectedEmp.email}
+                      <Mail size={13} className="text-gray-500" />{selectedEmp.email}
                     </div>
                   )}
                   {selectedEmp.phone && (
                     <div className="flex items-center gap-2 text-xs text-gray-700">
-                      <Phone size={13} className="text-gray-400" />{selectedEmp.phone}
+                      <Phone size={13} className="text-gray-500" />{selectedEmp.phone}
                     </div>
                   )}
                 </div>

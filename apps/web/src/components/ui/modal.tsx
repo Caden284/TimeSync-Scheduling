@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ReactNode, useEffect, useRef } from 'react';
+import { Portal } from './portal';
 
 interface ModalProps {
   title: string;
@@ -29,8 +30,9 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md' 
   }, []);
 
   return (
+    <Portal>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cn('bg-white rounded-2xl shadow-2xl w-full flex flex-col max-h-[90vh] outline-none', widths[size])}>
@@ -39,7 +41,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md' 
             <h2 className="text-base font-bold text-gray-900">{title}</h2>
             {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+          <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg text-gray-500 hover:text-gray-600 hover:bg-gray-100 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -51,6 +53,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md' 
         )}
       </div>
     </div>
+    </Portal>
   );
 }
 

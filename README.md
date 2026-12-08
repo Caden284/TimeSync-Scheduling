@@ -27,8 +27,7 @@ apps/web/                Next.js 15 (App Router) + React 19 + TypeScript + Tailw
 supabase/migrations/     Database schema, Row Level Security, triggers (apply in order)
 supabase/tests/          Database access-rule tests (plain Postgres)
 supabase/snippets/       SQL Editor scripts (reset users, make yourself admin, sample pre-set)
-scripts/                 One-time Appwrite → Supabase data copy
-docs/                    Supabase setup, audit, product requirements
+docs/                    Supabase setup and audit
 ```
 
 ## Run it locally
@@ -56,6 +55,7 @@ npm run typecheck   # TypeScript
 npm test            # rule engine unit tests (Vitest)
 npm run build       # production build
 npm run test:db     # database access rules; needs a local Postgres, see supabase/tests/run.sh
+npm run test:e2e    # click-through smoke tests (Playwright); run `npm run build` first
 ```
 
 GitHub Actions runs all four on every pull request (`.github/workflows/ci.yml`).
@@ -66,7 +66,6 @@ GitHub Actions runs all four on every pull request (`.github/workflows/ci.yml`).
 |----------|------|
 | Supabase setup | [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 | Platform audit | [docs/AUDIT.md](docs/AUDIT.md) |
-| Product requirements | [docs/PRD.md](docs/PRD.md) |
 
 ## License
 

@@ -105,7 +105,7 @@ function SeasonModal({ season, onClose, onSaved }: { season?: Season; onClose: (
         </Button>
       </>}>
       <div className="space-y-4">
-        {error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
 
         <div>
           <label className={labelCls}>Season Name</label>
@@ -134,7 +134,7 @@ function SeasonModal({ season, onClose, onSaved }: { season?: Season; onClose: (
 
         <div>
           <label className={labelCls}>Operating Hours</label>
-          <p className="text-xs text-gray-400 mb-2">Leave start empty to mark day as closed.</p>
+          <p className="text-xs text-gray-500 mb-2">Leave start empty to mark day as closed.</p>
           <div className="space-y-1.5">
             {DAY_KEYS.map(day => {
               const h = (hours as any)[day];
@@ -144,15 +144,15 @@ function SeasonModal({ season, onClose, onSaved }: { season?: Season; onClose: (
                   <button onClick={() => toggleDay(day)} role="switch" aria-checked={isOpen} aria-label={`Open on ${DAY_LABELS[day]}`} className={cn('relative rounded-full transition-colors flex-shrink-0', isOpen ? 'bg-indigo-500' : 'bg-gray-300')} style={{ height: 16, width: 28 }}>
                     <span className={cn('absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all', isOpen ? 'left-[12px]' : 'left-[2px]')} />
                   </button>
-                  <span className={cn('w-6 text-xs font-semibold', isOpen ? 'text-gray-700' : 'text-gray-400')}>{DAY_LABELS[day]}</span>
+                  <span className={cn('w-6 text-xs font-semibold', isOpen ? 'text-gray-700' : 'text-gray-500')}>{DAY_LABELS[day]}</span>
                   {isOpen ? (
                     <div className="flex items-center gap-1.5 flex-1">
                       <input type="time" value={h.start} onChange={e => setDayHour(day, 'start', e.target.value)} className="text-xs border border-gray-200 rounded px-1.5 py-0.5 flex-1 focus:outline-none focus:ring-1 focus:ring-indigo-400" />
-                      <span className="text-gray-300 text-xs">–</span>
+                      <span className="text-gray-500 text-xs">–</span>
                       <input type="time" value={h.end} onChange={e => setDayHour(day, 'end', e.target.value)} className="text-xs border border-gray-200 rounded px-1.5 py-0.5 flex-1 focus:outline-none focus:ring-1 focus:ring-indigo-400" />
                     </div>
                   ) : (
-                    <span className="text-xs text-gray-400">Closed</span>
+                    <span className="text-xs text-gray-500">Closed</span>
                   )}
                 </div>
               );
@@ -260,7 +260,7 @@ function TemplateModal({ template, copyOf, seasonId, orgId, defaultDays, onClose
         </Button>
       </>}>
       <div className="space-y-4">
-        {error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -335,7 +335,7 @@ function TemplateModal({ template, copyOf, seasonId, orgId, defaultDays, onClose
                 <input type="checkbox" checked={preferred.includes(e.id)} className="h-4 w-4 rounded border-gray-300 text-indigo-600"
                   onChange={() => setPreferred(p => p.includes(e.id) ? p.filter(x => x !== e.id) : [...p, e.id])} />
                 <span className="flex-1">{e.firstName} {e.lastName}</span>
-                <span className="text-xs text-gray-400">{workerTypes.find(w => w.id === e.workerTypeId)?.name ?? ''}</span>
+                <span className="text-xs text-gray-500">{workerTypes.find(w => w.id === e.workerTypeId)?.name ?? ''}</span>
               </label>
             ))}
           </div>
@@ -465,7 +465,7 @@ function PresetDayTable({ templates, day, onDayChange, deletingId, onEdit, onDup
             <button key={d} role="tab" aria-selected={day === d} onClick={() => onDayChange(d)}
               className={cn('px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
                 day === d ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100')}>
-              {DOW_LABELS[d]} <span className={cn('ml-0.5', day === d ? 'text-indigo-200' : 'text-gray-400')}>{perDay[d]}</span>
+              {DOW_LABELS[d]} <span className={cn('ml-0.5', day === d ? 'text-indigo-200' : 'text-gray-500')}>{perDay[d]}</span>
             </button>
           ))}
         </div>
@@ -507,7 +507,7 @@ function PresetDayTable({ templates, day, onDayChange, deletingId, onEdit, onDup
                         {task?.isBreak && <Coffee size={12} className="text-amber-500 shrink-0" aria-label="Break" />}
                       </div>
                       {t.preferredEmployeeIds.length > 0 && (
-                        <p className="text-[11px] text-gray-400 pl-4">{t.preferredEmployeeIds.length} usual {t.preferredEmployeeIds.length === 1 ? 'person' : 'people'}</p>
+                        <p className="text-[11px] text-gray-500 pl-4">{t.preferredEmployeeIds.length} usual {t.preferredEmployeeIds.length === 1 ? 'person' : 'people'}</p>
                       )}
                     </td>
                     <td className="px-4 py-2 text-xs text-gray-500">{task ? eligibilityLabel(task, workerTypes) : 'Anyone'}</td>
@@ -523,9 +523,9 @@ function PresetDayTable({ templates, day, onDayChange, deletingId, onEdit, onDup
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex justify-end gap-0.5">
-                        <button onClick={() => onEdit(t)} aria-label={`Edit ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-400 hover:text-indigo-600"><Edit2 size={13} /></button>
-                        <button onClick={() => onDuplicate(t)} aria-label={`Duplicate ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-400 hover:text-indigo-600"><Copy size={13} /></button>
-                        <button onClick={() => onDelete(t)} disabled={deletingId === t.id} aria-label={`Delete ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-400 hover:text-red-500">
+                        <button onClick={() => onEdit(t)} aria-label={`Edit ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-500 hover:text-indigo-600"><Edit2 size={13} /></button>
+                        <button onClick={() => onDuplicate(t)} aria-label={`Duplicate ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-500 hover:text-indigo-600"><Copy size={13} /></button>
+                        <button onClick={() => onDelete(t)} disabled={deletingId === t.id} aria-label={`Delete ${t.name} ${t.startTime}`} className="p-1 rounded text-gray-500 hover:text-red-500">
                           {deletingId === t.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                         </button>
                       </div>
@@ -605,7 +605,7 @@ export default function SeasonsPage() {
 
   return (
     <AuthGuard>
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar
@@ -623,11 +623,11 @@ export default function SeasonsPage() {
           <div className={cn('w-full md:w-72 border-r border-gray-200 bg-white flex-col', selectedSeason ? 'hidden md:flex' : 'flex')}>
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
               <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Seasons</h2>
-              <span className="text-xs text-gray-400">{seasons.length}</span>
+              <span className="text-xs text-gray-500">{seasons.length}</span>
             </div>
 
             {loading ? (
-              <div className="flex items-center justify-center flex-1 gap-2 text-gray-400">
+              <div className="flex items-center justify-center flex-1 gap-2 text-gray-500">
                 <Loader2 size={16} className="animate-spin" />
                 <span className="text-sm">Loading…</span>
               </div>
@@ -635,7 +635,7 @@ export default function SeasonsPage() {
               <div className="flex flex-col items-center justify-center flex-1 p-6 text-center">
                 <CalendarDays size={32} className="text-gray-300 mb-3" />
                 <p className="text-sm text-gray-500 font-medium">No seasons yet</p>
-                <p className="text-xs text-gray-400 mt-1">Create a season to define operating hours and its pre-set schedule.</p>
+                <p className="text-xs text-gray-500 mt-1">Create a season to define operating hours and its pre-set schedule.</p>
                 <Button variant="primary" size="sm" className="mt-4 text-xs" leftIcon={<Plus size={12} />} onClick={() => setShowSeasonModal(true)}>
                   New Season
                 </Button>
@@ -663,14 +663,14 @@ export default function SeasonsPage() {
                           <div className="h-2.5 w-2.5 rounded-full flex-shrink-0 mt-0.5" style={{ backgroundColor: color }} />
                           <div className="min-w-0">
                             <p className={cn('text-sm font-semibold truncate', isSelected ? 'text-indigo-700' : 'text-gray-800')}>{s.name}</p>
-                            <p className="text-[10px] text-gray-400 mt-0.5">{s.startDate} → {s.endDate}</p>
+                            <p className="text-[10px] text-gray-500 mt-0.5">{s.startDate} → {s.endDate}</p>
                           </div>
                         </div>
                         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex-shrink-0">
-                          <button onClick={e => { e.stopPropagation(); setEditingSeason(s); setShowSeasonModal(true); }} aria-label={`Edit ${s.name}`} className="p-1 text-gray-400 hover:text-indigo-600">
+                          <button onClick={e => { e.stopPropagation(); setEditingSeason(s); setShowSeasonModal(true); }} aria-label={`Edit ${s.name}`} className="p-1 text-gray-500 hover:text-indigo-600">
                             <Edit2 size={12} />
                           </button>
-                          <button onClick={e => { e.stopPropagation(); handleDeleteSeason(s); }} disabled={deletingId === s.id} aria-label={`Delete ${s.name}`} className="p-1 text-gray-400 hover:text-red-500">
+                          <button onClick={e => { e.stopPropagation(); handleDeleteSeason(s); }} disabled={deletingId === s.id} aria-label={`Delete ${s.name}`} className="p-1 text-gray-500 hover:text-red-500">
                             {deletingId === s.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                           </button>
                         </div>
@@ -679,7 +679,7 @@ export default function SeasonsPage() {
                         {DAY_KEYS.map(d => {
                           const h = s.hours[d];
                           return (
-                            <span key={d} className={cn('text-[9px] px-1 rounded', h.start ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400')}>
+                            <span key={d} className={cn('text-[9px] px-1 rounded', h.start ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500')}>
                               {DAY_LABELS[d]}
                             </span>
                           );
@@ -698,7 +698,7 @@ export default function SeasonsPage() {
               <div className="flex flex-col items-center justify-center flex-1 text-center p-8">
                 <Layers size={40} className="text-gray-200 mb-4" />
                 <p className="text-sm text-gray-500 font-medium">Select a season to manage its pre-set schedule</p>
-                <p className="text-xs text-gray-400 mt-1">A pre-set is the weekly pattern of task slots that generates your schedule.</p>
+                <p className="text-xs text-gray-500 mt-1">A pre-set is the weekly pattern of task slots that generates your schedule.</p>
               </div>
             ) : (
               <>
@@ -727,7 +727,7 @@ export default function SeasonsPage() {
                     {DAY_KEYS.map(d => {
                       const h = selectedSeason.hours[d];
                       return (
-                        <div key={d} className={cn('text-xs rounded-lg px-2.5 py-1.5 flex items-center gap-1.5', h.start ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-gray-400')}>
+                        <div key={d} className={cn('text-xs rounded-lg px-2.5 py-1.5 flex items-center gap-1.5', h.start ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-gray-500')}>
                           <span className="font-semibold">{DAY_LABELS[d]}</span>
                           {h.start ? <span>{h.start}–{h.end}</span> : <span>Closed</span>}
                         </div>
@@ -739,7 +739,7 @@ export default function SeasonsPage() {
                 {/* Pre-set slots, one weekday at a time */}
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6">
                   {loadingTemplates ? (
-                    <div className="flex items-center justify-center h-32 gap-2 text-gray-400">
+                    <div className="flex items-center justify-center h-32 gap-2 text-gray-500">
                       <Loader2 size={16} className="animate-spin" />
                       <span className="text-sm">Loading pre-set…</span>
                     </div>
@@ -747,7 +747,7 @@ export default function SeasonsPage() {
                     <div className="flex flex-col items-center justify-center h-full text-center">
                       <Clock size={36} className="text-gray-200 mb-3" />
                       <p className="text-sm text-gray-500 font-medium">No pre-set schedule for this season</p>
-                      <p className="text-xs text-gray-400 mt-1 max-w-sm">
+                      <p className="text-xs text-gray-500 mt-1 max-w-sm">
                         Add slots — a task at a fixed time on certain days, e.g. &ldquo;Desk 8–9 AM, Mon–Fri, 2 people&rdquo;.
                         Slots may overlap. Auto-Schedule then assigns staff and students who are allowed to do each task.
                       </p>

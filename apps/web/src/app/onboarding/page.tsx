@@ -322,7 +322,7 @@ function OnboardingWizard() {
                         placeholder={`Department ${i + 1} (e.g. Emergency Dept)`}
                         className={cn(inputCls, 'flex-1')} />
                       {departments.length > 1 && (
-                        <button onClick={() => removeDept(dept.id)} aria-label={`Remove ${dept.name}`} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors">
+                        <button onClick={() => removeDept(dept.id)} aria-label={`Remove ${dept.name}`} className="p-1.5 text-gray-500 hover:text-red-500 transition-colors">
                           <Trash2 size={14} />
                         </button>
                       )}
@@ -356,7 +356,7 @@ function OnboardingWizard() {
                           placeholder="State"
                           className={inputCls} />
                         {locations.length > 1 && (
-                          <button onClick={() => removeLocation(loc.id)} aria-label={`Remove ${loc.name}`} className="p-1.5 text-gray-400 hover:text-red-500 transition-colors shrink-0">
+                          <button onClick={() => removeLocation(loc.id)} aria-label={`Remove ${loc.name}`} className="p-1.5 text-gray-500 hover:text-red-500 transition-colors shrink-0">
                             <Trash2 size={14} />
                           </button>
                         )}
@@ -390,7 +390,7 @@ function OnboardingWizard() {
                       </div>
                       <span className="text-xs font-semibold text-gray-700">Employee {i + 1}</span>
                       {staff.length > 1 && (
-                        <button onClick={() => removeStaff(member.id)} aria-label="Remove team member" className="ml-auto p-1 text-gray-400 hover:text-red-500 transition-colors">
+                        <button onClick={() => removeStaff(member.id)} aria-label="Remove team member" className="ml-auto p-1 text-gray-500 hover:text-red-500 transition-colors">
                           <Trash2 size={13} />
                         </button>
                       )}
@@ -421,7 +421,7 @@ function OnboardingWizard() {
               </div>
 
               <button onClick={addStaff}
-                className="mt-3 w-full rounded-xl border-2 border-dashed border-gray-200 py-3 text-sm text-gray-400 hover:border-indigo-300 hover:text-indigo-500 hover:bg-indigo-50/30 transition-colors flex items-center justify-center gap-1.5">
+                className="mt-3 w-full rounded-xl border-2 border-dashed border-gray-200 py-3 text-sm text-gray-500 hover:border-indigo-300 hover:text-indigo-500 hover:bg-indigo-50/30 transition-colors flex items-center justify-center gap-1.5">
                 <Plus size={14} /> Add another team member
               </button>
 

@@ -77,8 +77,8 @@ export async function getCurrentUser(): Promise<{ session: User; profile: UserPr
 async function bootstrapOrganization(org: PendingOrg, firstName = '', lastName = '') {
   const { data, error } = await supabase.rpc('bootstrap_organization', {
     p_org_name: org.name,
-    p_vertical: org.vertical ?? null,
-    p_timezone: org.timezone ?? null,
+    p_vertical: org.vertical ?? undefined,
+    p_timezone: org.timezone ?? undefined,
     p_first_name: firstName,
     p_last_name: lastName,
   });

@@ -35,13 +35,13 @@ function ShiftHoverCard({ shift, x, y, notes }: HoverState) {
   const top = Math.min(y + 14, (typeof window !== 'undefined' ? window.innerHeight : 800) - 180);
 
   return (
-    <div role="tooltip" className="pointer-events-none fixed z-[60] w-60 rounded-lg border border-amber-200 bg-amber-50 p-3 shadow-xl text-xs"
+    <div role="tooltip" className="pointer-events-none fixed z-[110] w-60 rounded-lg border border-amber-200 bg-amber-50 p-3 shadow-xl text-xs"
       style={{ left, top }}>
       <p className="font-semibold text-gray-900">{shift.title ?? 'Shift'}: {formatShiftTime(shift.startTime, shift.endTime)}</p>
       {shift.department?.name && <p className="text-[11px] text-gray-500">{shift.department.name}</p>}
       <div className="mt-2 space-y-0.5">
         {names.length ? names.map((n, i) => (
-          <p key={i} className="flex items-center gap-1.5 text-gray-800"><Users size={10} className="text-gray-400" />{n}</p>
+          <p key={i} className="flex items-center gap-1.5 text-gray-800"><Users size={10} className="text-gray-500" />{n}</p>
         )) : <p className="text-gray-500">No one assigned</p>}
       </div>
       <p className={need ? 'mt-2 font-medium text-amber-700' : 'mt-2 font-medium text-green-700'}>

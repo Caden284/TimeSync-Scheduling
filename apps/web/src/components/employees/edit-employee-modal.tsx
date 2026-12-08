@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import type { WeeklyAvailability } from '@/types';
 import { RegularShiftEditor, type RegularHours } from './regular-shift-editor';
 import { AvailabilityEditor } from './availability-editor';
+import { SeasonHoursEditor } from './season-hours-editor';
 
 interface Props { employee: any; onClose: () => void; onSaved: (emp: any) => void; onDeleted: (id: string) => void; }
 
@@ -27,7 +28,7 @@ function parseAvailability(raw?: Partial<WeeklyAvailability> | null): WeeklyAvai
 
 export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Props) {
   const { departments, workerTypes } = useOrgData();
-  const [tab, setTab] = useState<'info' | 'shift' | 'availability'>('info');
+  const [tab, setTab] = useState<'info' | 'shift' | 'availability' | 'seasons'>('info');
   const [regular, setRegular] = useState<RegularHours>(employee.regularHours ?? {});
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -95,7 +96,7 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
   return (
     <Modal title="Edit Employee" subtitle={`${employee.firstName} ${employee.lastName}`} onClose={onClose}
       footer={<>
-        <button onClick={() => setConfirmDelete(true)} className="mr-auto flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 transition-colors">
+        <button onClick={() => setConfirmDelete(true)} className="mr-auto flex items-center gap-1.5 text-xs text-red-600 hover:text-red-800 transition-colors">
           <Trash2 size={12} /> Remove
         </button>
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
@@ -106,7 +107,7 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
 
       {/* Tab bar */}
       <div className="flex gap-1 mb-4 border-b border-gray-100 -mt-1">
-        {(['info', 'shift', 'availability'] as const).map(t => (
+        {(['info', 'shift', 'availability', 'seasons'] as const).map(t => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -115,14 +116,18 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
               tab === t ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             )}
           >
-            {t === 'info' ? 'Profile' : t === 'shift' ? 'Regular shift' : 'Availability'}
+            {t === 'info' ? 'Profile' : t === 'shift' ? 'Regular shift' : t === 'availability' ? 'Availability' : 'By season'}
           </button>
         ))}
       </div>
 
-      {error && <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2 mb-3">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2 mb-3">{error}</p>}
 
       {tab === 'shift' && <RegularShiftEditor value={regular} onChange={setRegular} />}
+
+      {tab === 'seasons' && employee.orgId && (
+        <SeasonHoursEditor employee={{ id: employee.id, orgId: employee.orgId }} usualAvailability={avail} usualRegular={regular} />
+      )}
 
       {tab === 'info' && (
         <div className="space-y-4">
@@ -143,7 +148,7 @@ export function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }: Pro
               <option value="">Not set</option>
               {workerTypes.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
-            <p className="text-[10px] text-gray-400 mt-1">Decides which tasks they can be scheduled for.</p>
+            <p className="text-[10px] text-gray-500 mt-1">Decides which tasks they can be scheduled for.</p>
           </div>
           <div><label className={labelCls}>Department</label>
             <select value={form.departmentId} onChange={e => set('departmentId', e.target.value)} className={inputCls}>

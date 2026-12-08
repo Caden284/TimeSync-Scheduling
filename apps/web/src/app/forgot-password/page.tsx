@@ -26,7 +26,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
           <div className="h-12 w-12 rounded-2xl bg-indigo-600 flex items-center justify-center mb-4 shadow-lg shadow-indigo-600/30">
@@ -58,8 +58,8 @@ export default function ForgotPasswordPage() {
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5">Email address</label>
-              <input
+              <label htmlFor="forgot-email-address" className="block text-xs font-semibold text-gray-400 mb-1.5">Email address</label>
+              <input id="forgot-email-address"
                 type="email" required value={email} onChange={e => setEmail(e.target.value)}
                 placeholder="you@organization.com" autoFocus
                 className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"

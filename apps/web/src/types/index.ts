@@ -225,6 +225,8 @@ export interface Shift {
   taskTypeId?: UUID;
   preferredEmployeeIds?: UUID[];
   seriesId?: UUID;
+  // A rare run (e.g. one week a year) rather than regular coverage.
+  isEvent?: boolean;
   metadata: Record<string, unknown>;
   createdAt: ISODateTime;
 }
@@ -541,8 +543,23 @@ export interface ShiftRequest {
   employeeName: string;
   note?: string;
   status: 'pending' | 'approved' | 'denied' | 'cancelled';
+  // 'swap': the requester takes swapShiftId and swapEmployeeId takes shiftId.
+  kind: 'drop' | 'swap';
+  swapShiftId?: UUID;
+  swapEmployeeId?: UUID;
   decidedAt?: ISODateTime;
   createdAt: ISODateTime;
+}
+
+// An employee's availability and regular shift for one season (e.g.
+// intersession), replacing their usual hours for weeks in that season.
+export interface SeasonHours {
+  id: UUID;
+  orgId: UUID;
+  employeeId: UUID;
+  seasonId: UUID;
+  weeklyAvailability: Record<string, unknown>;
+  regularHours: Record<string, unknown>;
 }
 
 export interface WeeklyAvailabilityDay {
@@ -567,7 +584,7 @@ export interface WeeklyAvailability {
 // CALENDAR
 // ============================================================
 
-export type CalendarView = 'day' | 'week' | 'month' | 'timeline' | 'department' | 'role' | 'location' | 'staff_timeline';
+export type CalendarView = 'day' | 'week' | 'month' | 'staff_timeline';
 
 export interface CalendarState {
   view: CalendarView;

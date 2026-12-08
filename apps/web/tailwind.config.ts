@@ -1,5 +1,9 @@
 import type { Config } from 'tailwindcss';
 
+const accent = Object.fromEntries(
+  [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(n => [n, `rgb(var(--accent-${n}) / <alpha-value>)`]),
+);
+
 const config: Config = {
   content: [
     './src/**/*.{js,ts,jsx,tsx,mdx}',
@@ -11,19 +15,11 @@ const config: Config = {
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
       colors: {
-        brand: {
-          50:  '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          950: '#1e1b4b',
-        },
+        // The accent follows the active theme (src/lib/themes.ts).
+        indigo: accent,
+        brand: accent,
+        sidebar: 'rgb(var(--sidebar-bg) / <alpha-value>)',
+        page: 'rgb(var(--page-bg) / <alpha-value>)',
       },
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',

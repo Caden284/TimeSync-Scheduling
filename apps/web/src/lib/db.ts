@@ -1,22 +1,23 @@
 'use client';
 
-import { supabase, TABLES, fromRow, toRow, must } from './supabase';
+import { supabase, TABLES, fromRow, toRow, must, type TableName } from './supabase';
 import { todayISO } from './dates';
-import type { ShiftRequest, TaskType, WorkerType } from '@/types';
+import type { SeasonHours, ShiftRequest, TaskType, WorkerType } from '@/types';
+import type { Json } from '@/types/database';
 
 // Access control is enforced by Row Level Security in Postgres
 // (supabase/migrations): users only ever see their own organization's rows,
 // and only admins can write. Nothing here needs to attach permissions.
 
-async function insertOne(table: string, data: Record<string, any>) {
+async function insertOne(table: TableName, data: Record<string, any>) {
   return fromRow(must(await supabase.from(table).insert(toRow(data)).select().single()));
 }
 
-async function updateOne(table: string, id: string, data: Record<string, any>) {
+async function updateOne(table: TableName, id: string, data: Record<string, any>) {
   return fromRow(must(await supabase.from(table).update(toRow(data)).eq('id', id).select().single()));
 }
 
-async function deleteOne(table: string, id: string) {
+async function deleteOne(table: TableName, id: string) {
   must(await supabase.from(table).delete().eq('id', id));
 }
 
@@ -40,7 +41,7 @@ export async function createOrg(data: {
 
 export async function updateOrg(orgId: string, data: Partial<{
   name: string; vertical: string; timezone: string;
-  primaryColor: string; logoInitials: string;
+  primaryColor: string; logoInitials: string; theme: string;
 }>) {
   return updateOne(TABLES.ORGANIZATIONS, orgId, data);
 }
@@ -179,7 +180,7 @@ export async function createShift(data: {
   locationId?: string; locationName?: string;
   shiftType: string; status: string; isOpen: boolean;
   minStaff: number; maxStaff?: number; color?: string; notes?: string;
-  taskTypeId?: string;
+  taskTypeId?: string; isEvent?: boolean;
 }) {
   // Unset task fields are left out, so this works before the tasks migration too.
   return insertOne(TABLES.SHIFTS, {
@@ -234,7 +235,7 @@ export async function deleteShift(shiftId: string) {
 export async function clearWeekAssignments(orgId: string, from: string, to: string) {
   const rows = must(await supabase.from(TABLES.SHIFTS)
     .update({ assigned_employee_ids: [], assigned_employee_names: [], is_open: true, status: 'open' })
-    .eq('org_id', orgId).gte('date', from).lte('date', to).neq('assigned_employee_ids', '{}')
+    .eq('org_id', orgId).gte('date', from).lte('date', to).filter('assigned_employee_ids', 'neq', '{}')
     .select('id'));
   return rows.length;
 }
@@ -265,21 +266,6 @@ export async function deleteShifts(ids: string[]) {
   }
 }
 
-// ── Shift Assignments ─────────────────────────────────────────────────────────
-
-export async function getAssignments(shiftId: string) {
-  const rows = must(await supabase.from(TABLES.SHIFT_ASSIGNMENTS).select().eq('shift_id', shiftId));
-  return rows.map(r => fromRow(r));
-}
-
-export async function assignEmployee(shiftId: string, employeeId: string, employeeName: string) {
-  return insertOne(TABLES.SHIFT_ASSIGNMENTS, { shiftId, employeeId, employeeName, status: 'confirmed' });
-}
-
-export async function removeAssignment(assignmentId: string) {
-  return deleteOne(TABLES.SHIFT_ASSIGNMENTS, assignmentId);
-}
-
 // ── Time Off Requests ─────────────────────────────────────────────────────────
 
 export async function getTimeOffRequests(orgId: string) {
@@ -301,17 +287,30 @@ export async function getMyTimeOffRequests(employeeId: string) {
   return rows.map(r => fromRow(r));
 }
 
+// `startTime`/`endTime` limit the request to part of each day (e.g. out sick
+// 1–5 pm). Admins and supervisors can log a call-out as already approved.
 export async function createTimeOffRequest(data: {
   orgId: string; employeeId: string; employeeName: string;
   leaveType: string; startDate: string; endDate: string; reason?: string;
+  startTime?: string; endTime?: string; status?: 'pending' | 'approved';
 }) {
   return insertOne(TABLES.TIME_OFF_REQUESTS, {
-    ...data, employeeId: nullIfEmpty(data.employeeId), status: 'pending',
+    ...data, employeeId: nullIfEmpty(data.employeeId),
+    startTime: data.startTime || null, endTime: data.startTime ? data.endTime || null : null,
+    status: data.status ?? 'pending',
   });
 }
 
-export async function updateTimeOffStatus(requestId: string, status: 'approved' | 'denied') {
+// 'pending' undoes an earlier approval or denial.
+export async function updateTimeOffStatus(requestId: string, status: 'approved' | 'denied' | 'pending') {
   return updateOne(TABLES.TIME_OFF_REQUESTS, requestId, { status });
+}
+
+// Approved time off overlapping a date range (for the calendar's call-out bars).
+export async function getApprovedTimeOff(orgId: string, from: string, to: string) {
+  const rows = must(await supabase.from(TABLES.TIME_OFF_REQUESTS).select()
+    .eq('org_id', orgId).eq('status', 'approved').lte('start_date', to).gte('end_date', from).limit(500));
+  return rows.map(r => fromRow(r));
 }
 
 // ── Scheduling Rules ──────────────────────────────────────────────────────────
@@ -556,30 +555,95 @@ export async function requestShiftDrop(data: { orgId: string; shiftId: string; e
   return insertOne(TABLES.SHIFT_REQUESTS, { ...data, status: 'pending' }) as Promise<ShiftRequest>;
 }
 
+// Offers a trade: the requester takes `swapShiftId` and `swapEmployeeId` takes theirs.
+export async function requestShiftSwap(data: {
+  orgId: string; shiftId: string; employeeId: string; employeeName: string;
+  swapShiftId: string; swapEmployeeId: string; note?: string;
+}) {
+  return insertOne(TABLES.SHIFT_REQUESTS, { ...data, kind: 'swap', status: 'pending' }) as Promise<ShiftRequest>;
+}
+
 export async function cancelShiftRequest(id: string) {
   return updateOne(TABLES.SHIFT_REQUESTS, id, { status: 'cancelled' });
 }
 
-// Approving takes the employee off the shift (re-opening it if that drops
-// it below its minimum staff).
+async function loadShiftPeople(shiftId: string) {
+  const shift = fromRow(must(await supabase.from(TABLES.SHIFTS)
+    .select('id, assigned_employee_ids, assigned_employee_names, min_staff').eq('id', shiftId).single()));
+  return { id: shift.id as string, ids: (shift.assignedEmployeeIds ?? []) as string[], names: (shift.assignedEmployeeNames ?? []) as string[], minStaff: shift.minStaff as number };
+}
+
+// Replaces `fromId` on a shift with `to` (or just removes them when `to` is null).
+async function movePerson(shiftId: string, fromId: string | null, to: { id: string; name: string } | null) {
+  const s = await loadShiftPeople(shiftId);
+  let ids = [...s.ids];
+  let names = [...s.names];
+  if (fromId) {
+    const idx = ids.indexOf(fromId);
+    if (idx >= 0) { ids.splice(idx, 1); names.splice(idx, 1); }
+  }
+  if (to && !ids.includes(to.id)) { ids.push(to.id); names.push(to.name); }
+  if (ids.length === s.ids.length && ids.every((v, i) => v === s.ids[i])) return;
+  await setShiftAssignments(s.id, ids, names, s.minStaff);
+}
+
+async function employeeName(employeeId: string, shiftId: string): Promise<string> {
+  const s = await loadShiftPeople(shiftId);
+  return s.names[s.ids.indexOf(employeeId)] ?? 'Coworker';
+}
+
+// Approving a give-away takes the employee off the shift (re-opening it if
+// that drops it below its minimum staff); approving a swap trades the two
+// people between the two shifts.
 export async function decideShiftRequest(request: ShiftRequest, status: 'approved' | 'denied') {
   if (status === 'approved') {
-    const shift = fromRow(must(await supabase.from(TABLES.SHIFTS)
-      .select('id, assigned_employee_ids, assigned_employee_names, min_staff').eq('id', request.shiftId).single()));
-    const ids: string[] = shift.assignedEmployeeIds ?? [];
-    const idx = ids.indexOf(request.employeeId);
-    if (idx >= 0) {
-      await setShiftAssignments(shift.id,
-        ids.filter((_, i) => i !== idx),
-        (shift.assignedEmployeeNames ?? []).filter((_: string, i: number) => i !== idx),
-        shift.minStaff);
+    if (request.kind === 'swap' && request.swapShiftId && request.swapEmployeeId) {
+      const partner = await employeeName(request.swapEmployeeId, request.swapShiftId);
+      await movePerson(request.shiftId, request.employeeId, { id: request.swapEmployeeId, name: partner });
+      await movePerson(request.swapShiftId, request.swapEmployeeId, { id: request.employeeId, name: request.employeeName });
+    } else {
+      await movePerson(request.shiftId, request.employeeId, null);
     }
   }
   return updateOne(TABLES.SHIFT_REQUESTS, request.id, { status, decidedAt: new Date().toISOString() });
 }
 
+// Undoes an approval or denial: the request is pending again and, if it was
+// approved, everyone goes back to the shift they had.
+export async function undoShiftRequest(request: ShiftRequest) {
+  if (request.status === 'approved') {
+    if (request.kind === 'swap' && request.swapShiftId && request.swapEmployeeId) {
+      const partner = await employeeName(request.swapEmployeeId, request.shiftId);
+      await movePerson(request.shiftId, request.swapEmployeeId, { id: request.employeeId, name: request.employeeName });
+      await movePerson(request.swapShiftId, request.employeeId, { id: request.swapEmployeeId, name: partner });
+    } else {
+      await movePerson(request.shiftId, null, { id: request.employeeId, name: request.employeeName });
+    }
+  }
+  return updateOne(TABLES.SHIFT_REQUESTS, request.id, { status: 'pending', decidedAt: null });
+}
+
 export async function rotateMyCalendarToken(): Promise<string> {
   return must(await supabase.rpc('rotate_my_calendar_token')) as string;
+}
+
+// ── Season hours (e.g. intersession availability) ────────────────────────────
+
+export async function getSeasonHours(orgId: string): Promise<SeasonHours[]> {
+  const rows = must(await supabase.from(TABLES.EMPLOYEE_SEASON_HOURS).select().eq('org_id', orgId).limit(2000));
+  return rows.map(r => fromRow(r) as SeasonHours);
+}
+
+export async function saveSeasonHours(data: {
+  orgId: string; employeeId: string; seasonId: string;
+  weeklyAvailability: object; regularHours: object;
+}) {
+  return fromRow(must(await supabase.from(TABLES.EMPLOYEE_SEASON_HOURS)
+    .upsert(toRow(data), { onConflict: 'employee_id,season_id' }).select().single())) as SeasonHours;
+}
+
+export async function deleteSeasonHours(employeeId: string, seasonId: string) {
+  must(await supabase.from(TABLES.EMPLOYEE_SEASON_HOURS).delete().eq('employee_id', employeeId).eq('season_id', seasonId));
 }
 
 // ── Employee Availability ─────────────────────────────────────────────────────
@@ -589,7 +653,7 @@ export async function updateEmployeeAvailability(employeeId: string, weeklyAvail
 }
 
 export async function setMyAvailability(weeklyAvailability: object) {
-  must(await supabase.rpc('set_my_availability', { p_availability: weeklyAvailability }));
+  must(await supabase.rpc('set_my_availability', { p_availability: weeklyAvailability as Json }));
 }
 
 // ── Availability overrides ────────────────────────────────────────────────────

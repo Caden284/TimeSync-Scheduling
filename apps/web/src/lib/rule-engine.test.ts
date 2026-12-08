@@ -166,6 +166,16 @@ describe('existing rules', () => {
     expect(checkAssignment(s, emp('sam', STAFF), c).map(x => [x.code, x.severity])).toEqual([['TIME_OFF_PENDING', 'warn']]);
   });
 
+  it('part-day leave only blocks the hours it covers', () => {
+    const morning = shift('2026-10-26', '09:00', '12:00');
+    const afternoon = shift('2026-10-26', '14:00', '16:00');
+    const c: EngineContext = { ...ctx([morning, afternoon]), timeOff: [
+      { employeeId: 'pat', startDate: '2026-10-26', endDate: '2026-10-26', status: 'approved', leaveType: 'Sick Leave', startTime: '13:00', endTime: '17:00' },
+    ] };
+    expect(checkAssignment(morning, emp('pat', STAFF), c)).toEqual([]);
+    expect(checkAssignment(afternoon, emp('pat', STAFF), c).map(x => x.code)).toEqual(['TIME_OFF']);
+  });
+
   it('caps daily hours across tasks', () => {
     const a = shift('2026-10-26', '08:00', '16:00', { assignedEmployeeIds: ['pat'] });
     const b = shift('2026-10-26', '16:00', '20:00');
@@ -181,6 +191,16 @@ describe('regular shifts and weekly targets', () => {
 
   it('counts an 8:00–16:30 week as 40 paid hours', () => {
     expect(regularWeekHours({ regularHours: dayShift })).toBe(40);
+  });
+
+  it('leaves part-day sick time unfilled', () => {
+    const cory = emp('cory', STAFF, { regularHours: dayShift });
+    const c: EngineContext = { ...ctx([]), timeOff: [
+      { employeeId: 'cory', startDate: '2026-10-26', endDate: '2026-10-26', status: 'approved', startTime: '13:00', endTime: '16:30' },
+    ] };
+    const res = autoFill([], [cory], c, { fillDates: ['2026-10-26'], offDeskTaskId: 'off', lunchTaskId: 'brk' });
+    const monday = res.created.map(s => `${s.startTime}-${s.endTime} ${s.title}`).sort();
+    expect(monday).toEqual(['08:00-12:00 Off-desk work', '12:00-12:30 Lunch', '12:30-13:00 Off-desk work']);
   });
 
   it('keeps staff inside their regular shift', () => {
@@ -283,5 +303,31 @@ describe('recurring shifts', () => {
   it('several weekdays, starting mid-week', () => {
     expect(repeatDates('2026-12-09', { everyWeeks: 1, weekdays: [1, 3], until: '2026-12-21' }))
       .toEqual(['2026-12-09', '2026-12-14', '2026-12-16', '2026-12-21']);
+  });
+});
+
+import { seasonFor, withSeasonHours } from './season-hours';
+
+describe('season hours', () => {
+  const seasons = [
+    { id: 'spring', startDate: '2026-12-04', endDate: '2027-04-30' },
+    { id: 'inter', startDate: '2026-12-14', endDate: '2027-01-09' },
+  ];
+  it('picks the most specific season for a date', () => {
+    expect(seasonFor(seasons, '2026-12-08')?.id).toBe('spring');
+    expect(seasonFor(seasons, '2026-12-20')?.id).toBe('inter');
+    expect(seasonFor(seasons, '2026-08-01')).toBeNull();
+  });
+  it('swaps in only the parts set for the season', () => {
+    const people = [
+      { id: 'a', weeklyAvailability: { mon: { start: '17:00', end: '23:00' } }, regularHours: { mon: { start: '14:30', end: '23:00' } } },
+      { id: 'b', weeklyAvailability: { mon: { start: '09:00', end: '17:00' } } },
+    ];
+    const rows = [{ employeeId: 'a', seasonId: 'inter', weeklyAvailability: {}, regularHours: { mon: { start: '08:00', end: '16:30' } } }];
+    const out = withSeasonHours(people, rows, 'inter');
+    expect(out[0].regularHours).toEqual({ mon: { start: '08:00', end: '16:30' } });
+    expect(out[0].weeklyAvailability).toEqual(people[0].weeklyAvailability);
+    expect(out[1]).toBe(people[1]);
+    expect(withSeasonHours(people, rows, 'spring')).toEqual(people);
   });
 });

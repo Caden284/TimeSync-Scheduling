@@ -74,6 +74,16 @@ export interface EngineTimeOff {
   endDate: string;
   status: string;             // pending | approved | denied
   leaveType?: string | null;
+  // Set for part-day leave (e.g. out sick 13:00–17:00 on each day).
+  startTime?: string | null;
+  endTime?: string | null;
+}
+
+// The minutes of `date` a time-off entry covers, or null if none.
+export function timeOffWindow(t: EngineTimeOff, date: string): [number, number] | null {
+  if (date < t.startDate || date > t.endDate) return null;
+  if (!t.startTime || !t.endTime) return [0, 1440];
+  return [toMinutes(t.startTime), toMinutes(t.endTime)];
 }
 
 export interface EngineOverride {
@@ -366,10 +376,13 @@ export function checkAssignment(shift: EngineShift, emp: EngineEmployee, ctx: En
   // Approved time off blocks; pending time off is worth knowing about.
   for (const t of ctx.timeOff) {
     if (t.employeeId !== emp.id || t.status === 'denied') continue;
-    if (shift.date >= t.startDate && shift.date <= t.endDate) {
+    const w = timeOffWindow(t, shift.date);
+    const [ss, se] = interval(shift).map(m => m - dayNumber(shift.date) * 1440);
+    if (w && ss < w[1] && w[0] < se) {
+      const hours = t.startTime && t.endTime ? ` ${t.startTime.slice(0, 5)}–${t.endTime.slice(0, 5)}` : '';
       out.push(t.status === 'approved'
-        ? { code: 'TIME_OFF', severity: 'block', message: `On approved time off (${t.leaveType ?? 'leave'}).` }
-        : { code: 'TIME_OFF_PENDING', severity: 'warn', message: `Has a pending time-off request for this day.` });
+        ? { code: 'TIME_OFF', severity: 'block', message: `On approved time off${hours} (${t.leaveType ?? 'leave'}).` }
+        : { code: 'TIME_OFF_PENDING', severity: 'warn', message: `Has a pending time-off request${hours} for this day.` });
     }
   }
 
@@ -698,7 +711,9 @@ function fillRegularShifts(work: EngineContext, people: EngineEmployee[], option
     for (const date of options.fillDates ?? []) {
       const day = emp.regularHours?.[DOW_KEYS[dayOfWeek(date)]];
       if (!day?.start || !day?.end) continue;
-      if (work.timeOff.some(t => t.employeeId === emp.id && t.status === 'approved' && date >= t.startDate && date <= t.endDate)) continue;
+      const leave = work.timeOff.filter(t => t.employeeId === emp.id && t.status === 'approved')
+        .map(t => timeOffWindow(t, date)).filter((w): w is [number, number] => !!w);
+      if (leave.some(([a, b]) => a === 0 && b === 1440)) continue;
       if (work.overrides.some(o => o.employeeId === emp.id && o.date === date && !o.isAvailable)) continue;
 
       const base = dayNumber(date) * 1440;
@@ -707,6 +722,8 @@ function fillRegularShifts(work: EngineContext, people: EngineEmployee[], option
       if (we <= ws) we += 1440;
       const busy = employeeShifts(work, emp.id)
         .map(s => interval(s).map(m => m - base) as [number, number])
+        // Part-day leave (e.g. out sick for the afternoon) is not filled either.
+        .concat(leave)
         .filter(([a, b]) => a < we && b > ws)
         .sort((x, y) => x[0] - y[0]);
       const gapsOf = (taken: [number, number][]) => {

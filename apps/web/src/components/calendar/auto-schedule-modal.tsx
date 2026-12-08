@@ -197,8 +197,8 @@ export function AutoScheduleModal({ weekStart, weekEnd, weekLabel, scope = 'all'
                   const over = h.target !== null && h.hours > h.target + 0.01 && !h.regular;
                   return (
                     <div key={h.id} className="flex items-center gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 text-xs">
-                      {h.regular && <Briefcase size={11} className="text-gray-400 shrink-0" aria-label="Regular shift" />}
-                      <span className="flex-1 truncate text-gray-800">{h.name} <span className="text-gray-400">· {h.group}</span></span>
+                      {h.regular && <Briefcase size={11} className="text-gray-500 shrink-0" aria-label="Regular shift" />}
+                      <span className="flex-1 truncate text-gray-800">{h.name} <span className="text-gray-500">· {h.group}</span></span>
                       <span className={cn('font-semibold tabular-nums', short ? 'text-amber-600' : over ? 'text-red-600' : 'text-gray-900')}>
                         {h.hours.toFixed(h.hours % 1 ? 2 : 0)}h{h.target !== null ? ` / ${h.target}` : ''}
                       </span>

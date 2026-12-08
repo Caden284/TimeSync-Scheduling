@@ -70,13 +70,13 @@ export function RegularShiftEditor({ value, onChange }: { value: RegularHours; o
                 style={{ height: 18, width: 32 }}>
                 <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-all', on ? 'left-[14px]' : 'left-[2px]')} />
               </button>
-              <span className={cn('w-20 text-xs font-medium', on ? 'text-gray-700' : 'text-gray-400')}>{label}</span>
+              <span className={cn('w-20 text-xs font-medium', on ? 'text-gray-700' : 'text-gray-500')}>{label}</span>
               {on ? (
                 <div className="flex flex-wrap items-center gap-2 flex-1">
                   <input type="time" value={day.start} aria-label={`${label} start`}
                     onChange={e => setDay(key, { ...day, start: e.target.value })}
                     className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
-                  <span className="text-gray-400 text-xs">to</span>
+                  <span className="text-gray-500 text-xs">to</span>
                   <input type="time" value={day.end} aria-label={`${label} end`}
                     onChange={e => setDay(key, { ...day, end: e.target.value })}
                     className="text-xs border border-gray-200 rounded-md px-2 py-1 text-gray-700" />
@@ -92,7 +92,7 @@ export function RegularShiftEditor({ value, onChange }: { value: RegularHours; o
                         onChange={e => setDay(key, { ...day, lunchEnd: e.target.value })}
                         className="text-xs border border-gray-200 rounded-md px-2 py-0.5 text-gray-700" />
                       <button type="button" onClick={() => { const { lunchStart, lunchEnd, ...rest } = day; setDay(key, rest); }}
-                        className="text-gray-400 hover:text-red-600 hover:underline">Remove</button>
+                        className="text-gray-500 hover:text-red-600 hover:underline">Remove</button>
                     </span>
                   ) : (
                     <button type="button" onClick={() => setDay(key, { ...day, lunchStart: '12:00', lunchEnd: '12:30' })}
@@ -101,7 +101,7 @@ export function RegularShiftEditor({ value, onChange }: { value: RegularHours; o
                     </button>
                   )}
                 </div>
-              ) : <span className="text-xs text-gray-400">Off</span>}
+              ) : <span className="text-xs text-gray-500">Off</span>}
             </div>
           );
         })}

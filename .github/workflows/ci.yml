@@ -25,6 +25,15 @@ jobs:
           # Placeholders: the build only needs these to exist.
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Click-through smoke tests
+        run: npm run test:e2e
+        env:
+          CI: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
 
   database:
     runs-on: ubuntu-latest

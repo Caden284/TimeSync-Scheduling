@@ -11,21 +11,24 @@ import { AuthGuard } from '@/components/auth/auth-guard';
 import { CopilotPanel } from '@/components/copilot/copilot-panel';
 import { useAppStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
-import { useOrgData } from '@/lib/org-data';
+import { useOrgData, useOrgDataStore } from '@/lib/org-data';
 import { inviteUser } from '@/lib/auth';
 import {
   updateOrg, createDepartment, updateDepartment, deleteDepartment, getEmployees,
   getOrgUsers, updateUserProfile,
 } from '@/lib/db';
 import { cn, getContrastColor } from '@/lib/utils';
+import { AUTO_THEME, THEMES, applyTheme, resolveTheme } from '@/lib/themes';
 import { COLORS, Field, SectionHeader, SettingsCard, inputCls } from '@/components/settings/parts';
 import { WorkerTypesSection } from '@/components/settings/worker-types-section';
 import { TasksSection } from '@/components/settings/tasks-section';
-import { Building2, Users, Layers, Check, Plus, Trash2, Loader2, IdCard, ListChecks } from 'lucide-react';
+import { LocationsSection } from '@/components/settings/locations-section';
+import { Building2, Users, Layers, Check, Plus, Trash2, Loader2, IdCard, ListChecks, MapPin } from 'lucide-react';
 
 const NAV_SECTIONS = [
   { id: 'organization', label: 'Organization',   icon: Building2 },
   { id: 'departments',  label: 'Departments',    icon: Layers },
+  { id: 'locations',    label: 'Locations',      icon: MapPin },
   { id: 'worker-types', label: 'Worker Types',   icon: IdCard },
   { id: 'tasks',        label: 'Tasks',          icon: ListChecks },
   { id: 'users',        label: 'Users & Access', icon: Users },
@@ -59,7 +62,7 @@ function Settings() {
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar title="Settings" subtitle="Manage your organization" />
@@ -81,6 +84,7 @@ function Settings() {
             <div className="max-w-2xl space-y-6">
               {section === 'organization' && <OrganizationSection />}
               {section === 'departments' && <DepartmentsSection />}
+              {section === 'locations' && <LocationsSection />}
               {section === 'worker-types' && <WorkerTypesSection />}
               {section === 'tasks' && <TasksSection />}
               {section === 'users' && <UsersSection />}
@@ -98,15 +102,20 @@ function Settings() {
 function OrganizationSection() {
   const { addToast } = useAppStore();
   const { org, refresh } = useOrgData();
-  const [form, setForm] = useState({ name: '', vertical: 'other', timezone: 'America/New_York', primaryColor: '#6366f1' });
+  const [form, setForm] = useState({ name: '', vertical: 'other', timezone: 'America/New_York', primaryColor: '#6366f1', theme: AUTO_THEME });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (org) setForm({
       name: org.name ?? '', vertical: org.vertical ?? 'other',
       timezone: org.timezone ?? 'America/New_York', primaryColor: org.primaryColor ?? '#6366f1',
+      theme: org.theme ?? AUTO_THEME,
     });
   }, [org]);
+
+  // Preview the chosen theme; leaving without saving puts the saved one back.
+  useEffect(() => { applyTheme(resolveTheme(form.theme)); }, [form.theme]);
+  useEffect(() => () => applyTheme(resolveTheme(useOrgDataStore.getState().org?.theme)), []);
 
   async function save() {
     if (!org || form.name.trim().length < 2) return;
@@ -129,7 +138,7 @@ function OrganizationSection() {
 
   return (
     <>
-      <SectionHeader title="Organization" desc="Your organization's name, industry, time zone, and brand color." />
+      <SectionHeader title="Organization" desc="Your organization's name, industry, time zone, brand color, and theme." />
       <SettingsCard>
         <Field label="Organization Name">
           <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={inputCls} />
@@ -155,6 +164,35 @@ function OrganizationSection() {
             </div>
           </div>
         </Field>
+      </SettingsCard>
+      <SettingsCard>
+        <div>
+          <p className="text-sm font-semibold text-gray-900">Theme</p>
+          <p className="text-xs text-gray-600 mt-0.5">Colors the whole app for everyone in your organization. Automatic changes with the month.</p>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {[{ id: AUTO_THEME, name: `Automatic (${resolveTheme(AUTO_THEME).name})`, theme: resolveTheme(AUTO_THEME) },
+            ...THEMES.map(t => ({ id: t.id, name: t.name, theme: t }))].map(({ id, name, theme }) => {
+            const on = form.theme === id;
+            return (
+              <button key={id} type="button" onClick={() => setForm(f => ({ ...f, theme: id }))} aria-pressed={on}
+                className={cn('flex items-center gap-2.5 rounded-lg border p-2 text-left text-xs transition-colors',
+                  on ? 'border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50' : 'border-gray-200 hover:bg-gray-50')}>
+                <span className="flex h-8 w-8 shrink-0 overflow-hidden rounded-md border border-black/10" aria-hidden="true">
+                  <span className="w-1/3" style={{ backgroundColor: theme.sidebar }} />
+                  <span className="w-1/3" style={{ backgroundColor: theme.accent }} />
+                  <span className="w-1/3" style={{ backgroundColor: theme.page }} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-gray-900 truncate">{theme.emoji} {name}</span>
+                  {theme.month && id !== AUTO_THEME && (
+                    <span className="block text-[11px] text-gray-600">{new Date(2026, theme.month - 1, 1).toLocaleString('en-US', { month: 'long' })}</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </SettingsCard>
       <div className="flex justify-end">
         <Button variant="primary" onClick={save} loading={saving} disabled={!org || form.name.trim().length < 2}>Save Changes</Button>
@@ -226,7 +264,7 @@ function DepartmentsSection() {
                     .catch((e: any) => addToast({ type: 'error', title: 'Could not change the color', message: e?.message }))} />
                 <span className="flex-1 text-sm text-gray-900">{d.name}</span>
                 <button onClick={() => remove(d.id, d.name)} disabled={busy !== null} aria-label={`Delete ${d.name}`}
-                  className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                  className="p-1 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
                   {busy === d.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                 </button>
               </li>
@@ -290,7 +328,7 @@ function UsersSection() {
               return (
                 <li key={u.id} className="py-3 flex flex-wrap items-center gap-3">
                   <div className="flex-1 min-w-[160px]">
-                    <p className="text-sm font-medium text-gray-900">{`${u.firstName} ${u.lastName}`.trim() || u.email}{isMe && <span className="text-gray-400 font-normal"> (you)</span>}</p>
+                    <p className="text-sm font-medium text-gray-900">{`${u.firstName} ${u.lastName}`.trim() || u.email}{isMe && <span className="text-gray-500 font-normal"> (you)</span>}</p>
                     <p className="text-xs text-gray-500">{u.email}</p>
                   </div>
                   <select value={u.role} disabled={isMe || saving === u.id} onChange={e => change(u, { role: e.target.value as 'admin' | 'supervisor' | 'staff' })}
@@ -351,7 +389,7 @@ function InviteUserForm({ employees, onCreated }: { employees: any[]; onCreated:
   return (
     <form onSubmit={handleInvite} className="space-y-3">
       {status === 'done' && <p className="text-sm text-green-600 font-medium flex items-center gap-1.5"><Check size={14} /> User created. They can sign in now.</p>}
-      {status === 'error' && <p className="text-sm text-red-500">{errMsg}</p>}
+      {status === 'error' && <p role="alert" className="text-sm text-red-700">{errMsg}</p>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Role">
           <select value={form.role} onChange={e => update('role', e.target.value)} className={inputCls}>

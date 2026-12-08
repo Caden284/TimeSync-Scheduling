@@ -117,7 +117,7 @@ function StudentWorkers() {
   const weekLabel = `${format(parseISODate(week.start), 'MMM d')} – ${format(parseISODate(week.end), 'MMM d, yyyy')}`;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar title="Student Workers" subtitle={`${weekLabel}${published === null ? '' : published ? ' · Published' : ' · Draft — students can’t see it yet'}`}
@@ -188,7 +188,7 @@ function StudentWorkers() {
                                         <span className="text-gray-500 break-words">{s.title ?? 'Shift'}</span>
                                       </span>
                                       <button onClick={() => remove(s, st)} disabled={busy !== null} aria-label={`Remove ${st.firstName} from ${s.title ?? 'shift'} ${s.date} ${s.startTime.slice(0, 5)}`}
-                                        className="shrink-0 rounded p-0.5 text-gray-300 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100">
+                                        className="shrink-0 rounded p-0.5 text-gray-500 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100">
                                         {busy === `${s.id}:${st.id}` ? <Loader2 size={10} className="animate-spin" /> : <X size={10} />}
                                       </button>
                                     </div>

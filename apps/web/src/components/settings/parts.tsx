@@ -24,7 +24,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <div className="flex-1">
       <label className="block text-xs font-semibold text-gray-700 mb-1.5">{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-gray-400 mt-1">{hint}</p>}
+      {hint && <p className="text-[10px] text-gray-500 mt-1">{hint}</p>}
     </div>
   );
 }

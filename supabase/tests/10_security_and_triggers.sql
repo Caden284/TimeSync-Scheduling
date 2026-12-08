@@ -102,6 +102,9 @@ select pg_temp.expect_error($$ update shift_requests set status = 'approved' ret
 select pg_temp.expect_error($$ update notifications set title = 'x' $$, 'staff cannot edit notification text');
 select pg_temp.expect_error($$ insert into notifications (org_id, user_id, type, title) select org_id, user_id, 't', 'spoof' from user_profiles where user_id = auth.uid() $$, 'staff cannot forge notifications');
 select rotate_my_calendar_token();
+select pg_temp.expect_error($$ insert into shift_requests (org_id, shift_id, employee_id, employee_name, kind, swap_shift_id, swap_employee_id)
+  select s.org_id, s.id, s.assigned_employee_ids[1], 'Sam', 'swap', s.id, s.assigned_employee_ids[1] from shifts s limit 1 $$,
+  'a swap needs a different shift and coworker');
 select pg_temp.as_admin();
 
 select pg_temp.expect((select count(*) from notifications n join auth.users u on u.id = n.user_id
@@ -176,6 +179,48 @@ insert into shifts (org_id, template_id, date, start_time, end_time)
 select pg_temp.expect_error($$ insert into shifts (org_id, template_id, date, start_time, end_time)
   select org_id, (select id from shift_templates), '2026-11-02', '09:00', '09:30' from user_profiles where user_id = auth.uid() $$,
   'template shift cannot be generated twice for a date');
+select pg_temp.as_admin();
+
+-- ── Undoing decisions, call-outs, season hours ──────────────────────────────
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+update shifts set assigned_employee_ids = array[(select id from employees where first_name = 'Sam')], assigned_employee_names = array['Sam Student'] where title = 'Desk';
+insert into shifts (org_id, title, date, start_time, end_time, assigned_employee_ids, assigned_employee_names)
+  select org_id, 'Late desk', '2026-10-28', '16:00', '20:00', array[current_setting('test.pat')::uuid], array['Pat Staff']
+  from user_profiles where user_id = auth.uid();
+select pg_temp.as_admin();
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into shift_requests (org_id, shift_id, employee_id, employee_name, kind, swap_shift_id, swap_employee_id)
+  select s.org_id, s.id, s.assigned_employee_ids[1], 'Sam Student', 'swap', s2.id, s2.assigned_employee_ids[1]
+  from shifts s, shifts s2 where s.title = 'Desk' and s2.title = 'Late desk';
+select pg_temp.as_admin();
+select pg_temp.expect((select count(*) from notifications n join auth.users u on u.id = n.user_id
+  where u.email = 'admin-a@test' and n.type = 'shift_swap_requested') = 1, 'staff offers a swap; admin notified');
+delete from shift_requests where kind = 'swap';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+update shift_requests set status = 'pending', decided_at = null;
+update time_off_requests set status = 'pending' where employee_name = 'Sam Student' and status = 'approved';
+insert into time_off_requests (org_id, employee_id, employee_name, leave_type, start_date, end_date, start_time, end_time, status)
+  select org_id, (select id from employees where first_name = 'Sam'), 'Sam Student', 'Sick Leave', '2026-11-13', '2026-11-13', '13:00', '17:00', 'approved'
+  from user_profiles where user_id = auth.uid();
+select pg_temp.expect_error($$ insert into time_off_requests (org_id, employee_name, leave_type, start_date, end_date, start_time, end_time)
+  select org_id, 'X', 'Sick Leave', '2026-11-13', '2026-11-13', '17:00', '13:00' from user_profiles where user_id = auth.uid() $$,
+  'call-out hours must end after they start');
+select pg_temp.as_admin();
+select pg_temp.expect((select count(*) from notifications n join auth.users u on u.id = n.user_id
+  where u.email = 'staff-a@test' and n.type in ('shift_drop_reopened', 'time_off_reopened')) = 2, 'staff told when a decision is undone');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+insert into employee_season_hours (org_id, employee_id, season_id, weekly_availability)
+  select org_id, (select id from employees where first_name = 'Sam'), (select id from seasons limit 1), '{"mon": []}'::jsonb
+  from user_profiles where user_id = auth.uid();
+select pg_temp.expect((select count(*) from employee_season_hours) = 1, 'supervisor sets a student''s season hours');
+select pg_temp.expect_error($$ insert into employee_season_hours (org_id, employee_id, season_id)
+  select org_id, current_setting('test.pat')::uuid, (select id from seasons limit 1) from user_profiles where user_id = auth.uid() $$,
+  'supervisor cannot set staff season hours');
+select pg_temp.as_admin();
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.expect((select count(*) from employee_season_hours) = 1, 'staff reads own season hours');
+select pg_temp.expect_error($$ update employee_season_hours set regular_hours = '{}' returning 1/0 $$, 'staff cannot change season hours');
 select pg_temp.as_admin();
 
 -- ── Deleting a worker type or employee cleans up id lists ───────────────────

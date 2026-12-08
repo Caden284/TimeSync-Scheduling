@@ -51,7 +51,7 @@ export function TasksSection() {
       <SettingsCard>
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tasks"
               aria-label="Search tasks" className={cn(inputCls, 'pl-8')} />
           </div>
@@ -76,9 +76,9 @@ export function TasksSection() {
                   <p className="text-xs text-gray-500 truncate">Who: {eligibilityLabel(t, workerTypes)}</p>
                 </div>
                 <button onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}
-                  className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100"><Pencil size={14} /></button>
+                  className="p-1 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100"><Pencil size={14} /></button>
                 <button onClick={() => remove(t)} disabled={busy !== null} aria-label={`Delete ${t.name}`}
-                  className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                  className="p-1 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
                   {busy === t.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                 </button>
               </li>
@@ -211,7 +211,7 @@ function TaskModal({ task, employees, onClose, onSaved }: {
                 <input type="checkbox" checked={form.allowedEmployeeIds.includes(e.id)} onChange={() => toggle('allowedEmployeeIds', e.id)}
                   className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
                 <span className="flex-1">{e.firstName} {e.lastName}</span>
-                <span className="text-xs text-gray-400">{workerTypes.find(w => w.id === e.workerTypeId)?.name ?? ''}</span>
+                <span className="text-xs text-gray-500">{workerTypes.find(w => w.id === e.workerTypeId)?.name ?? ''}</span>
               </label>
             ))}
           </div>
