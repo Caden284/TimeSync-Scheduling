@@ -18,7 +18,10 @@ prisma/migrations/
 .env.local
 .vercel
 
-# Supabase CLI + one-time Appwrite migration output
+# Supabase CLI
 supabase/.temp/
 supabase/.branches/
-appwrite-migration-credentials.csv
+
+# Playwright
+test-results/
+playwright-report/

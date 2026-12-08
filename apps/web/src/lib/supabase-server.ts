@@ -1,6 +1,9 @@
 // Server-only Supabase helpers for Next.js route handlers.
 
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import type { Database } from '@/types/database';
+
+export type Db = SupabaseClient<Database>;
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_PUBLISHABLE_KEY =
@@ -26,11 +29,11 @@ export function createAdminClient() {
   if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
     throw new HttpError(503, 'SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) is not configured on the server.');
   }
-  return createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: noSession });
+  return createClient<Database>(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: noSession });
 }
 
 export interface Caller {
-  client: SupabaseClient;   // queries run as the caller, so RLS applies
+  client: Db;   // queries run as the caller, so RLS applies
   user: User;
   orgId: string;
   role: 'admin' | 'supervisor' | 'staff';
@@ -45,7 +48,7 @@ export async function requireCaller(req: Request): Promise<Caller> {
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) throw new HttpError(401, 'Not signed in.');
 
-  const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  const client = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: noSession,
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
@@ -56,5 +59,5 @@ export async function requireCaller(req: Request): Promise<Caller> {
     .select('org_id, role').eq('user_id', user.id).maybeSingle();
   if (!profile) throw new HttpError(403, 'This account is not linked to an organization.');
 
-  return { client, user, orgId: profile.org_id, role: profile.role };
+  return { client, user, orgId: profile.org_id, role: profile.role as Caller['role'] };
 }

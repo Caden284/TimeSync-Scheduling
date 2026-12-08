@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDaysISO } from './dates';
 import type { EngineContext, EngineEmployee, EngineRule, EngineShift, EngineTaskType, EngineWorkerType } from './rule-engine';
+import { seasonFor, withSeasonHours } from './season-hours';
 
 export interface OrgDb { client: SupabaseClient; orgId: string }
 
@@ -67,22 +68,28 @@ export async function loadTypes(db: OrgDb) {
 export async function loadEngine(db: OrgDb, from: string, to: string) {
   const c = db.client;
   const wFrom = addDaysISO(from, -7), wTo = addDaysISO(to, 7);
-  const [shifts, employees, rules, timeOff, overrides, types] = await Promise.all([
+  const [shifts, employees, rules, timeOff, overrides, types, seasons, seasonHours] = await Promise.all([
     shiftsBetween(db, wFrom, wTo),
     q(c.from('employees').select().eq('org_id', db.orgId).eq('is_active', true).limit(500)),
     q(c.from('scheduling_rules').select().eq('org_id', db.orgId)),
     q(c.from('time_off_requests').select().eq('org_id', db.orgId).neq('status', 'denied').lte('start_date', wTo).gte('end_date', wFrom)),
     q(c.from('availability_overrides').select().eq('org_id', db.orgId).gte('date', wFrom).lte('date', wTo)),
     loadTypes(db),
+    optional(c.from('seasons').select('id, start_date, end_date').eq('org_id', db.orgId)),
+    optional(c.from('employee_season_hours').select('employee_id, season_id, weekly_availability, regular_hours').eq('org_id', db.orgId)),
   ]);
+  const season = seasonFor(seasons.map((s: any) => ({ id: s.id, startDate: s.start_date, endDate: s.end_date })), from);
+  const people = withSeasonHours(employees.map(toEmployee), seasonHours.map((r: any) => ({
+    employeeId: r.employee_id, seasonId: r.season_id, weeklyAvailability: r.weekly_availability, regularHours: r.regular_hours,
+  })), season?.id);
   const ctx: EngineContext = {
     ...types,
     shifts: shifts.map(toShift),
     rules: rules.map(toRule),
-    timeOff: timeOff.map((t: any) => ({ employeeId: t.employee_id, startDate: t.start_date, endDate: t.end_date, status: t.status, leaveType: t.leave_type })),
+    timeOff: timeOff.map((t: any) => ({ employeeId: t.employee_id, startDate: t.start_date, endDate: t.end_date, status: t.status, leaveType: t.leave_type, startTime: t.start_time, endTime: t.end_time })),
     overrides: overrides.map((o: any) => ({ employeeId: o.employee_id, date: o.date, isAvailable: o.is_available, altStartTime: o.alt_start_time, altEndTime: o.alt_end_time, reason: o.reason })),
   };
-  return { ctx, employees: employees.map(toEmployee) };
+  return { ctx, employees: people };
 }
 
 export async function getShift(db: OrgDb, shiftId: string): Promise<EngineShift> {

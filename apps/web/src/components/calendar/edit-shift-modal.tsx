@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Portal } from '@/components/ui/portal';
 import { X, Save, Trash2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn, formatTime } from '@/lib/utils';
@@ -117,11 +118,11 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
   // ── Edit form ────────────────────────────────────────────────
   return (
     <Backdrop onClose={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg">
+      <div role="dialog" aria-modal="true" aria-label="Edit shift" className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <h2 className="text-base font-bold text-gray-900">Edit Shift</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+          <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg text-gray-500 hover:text-gray-600 hover:bg-gray-100 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -218,12 +219,14 @@ export function EditShiftModal({ shift, mode, onSave, onDelete, onClose }: EditS
 
 function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
+    <Portal>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       {children}
     </div>
+    </Portal>
   );
 }
 

@@ -92,16 +92,16 @@ export function WorkerTypesSection() {
                       onKeyDown={e => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setEditing(null); }}
                       className={cn(inputCls, 'py-1')} />
                     <button onClick={saveName} aria-label="Save name" className="p-1 rounded-md text-green-600 hover:bg-green-50"><Check size={14} /></button>
-                    <button onClick={() => setEditing(null)} aria-label="Cancel" className="p-1 rounded-md text-gray-400 hover:bg-gray-100"><X size={14} /></button>
+                    <button onClick={() => setEditing(null)} aria-label="Cancel" className="p-1 rounded-md text-gray-500 hover:bg-gray-100"><X size={14} /></button>
                   </>
                 ) : (
                   <>
                     <span className="flex-1 text-sm text-gray-900">{w.name}</span>
-                    <span className="text-xs text-gray-400">{counts[w.id] ?? 0} {(counts[w.id] ?? 0) === 1 ? 'person' : 'people'}</span>
+                    <span className="text-xs text-gray-500">{counts[w.id] ?? 0} {(counts[w.id] ?? 0) === 1 ? 'person' : 'people'}</span>
                     <button onClick={() => setEditing({ id: w.id, name: w.name })} aria-label={`Rename ${w.name}`}
-                      className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100"><Pencil size={14} /></button>
+                      className="p-1 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100"><Pencil size={14} /></button>
                     <button onClick={() => remove(w.id, w.name)} disabled={busy !== null} aria-label={`Delete ${w.name}`}
-                      className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                      className="p-1 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
                       {busy === w.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </button>
                   </>

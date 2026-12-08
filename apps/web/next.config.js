@@ -7,6 +7,14 @@ const nextConfig = {
       { protocol: 'https', hostname: '**.cloudinary.com' },
     ],
   },
+  // Pages merged into others.
+  async redirects() {
+    return [
+      { source: '/analytics', destination: '/reports', permanent: true },
+      { source: '/copilot', destination: '/schedule', permanent: true },
+      { source: '/locations', destination: '/settings?section=locations', permanent: true },
+    ];
+  },
   experimental: {
     optimizePackageImports: ['lucide-react', 'recharts'],
   },

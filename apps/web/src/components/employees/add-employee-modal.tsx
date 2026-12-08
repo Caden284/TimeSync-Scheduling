@@ -61,7 +61,7 @@ export function AddEmployeeModal({ onClose, onSaved }: Props) {
         </Button>
       </>}>
       <div className="space-y-4">
-        {error && <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
           <div><label className={labelCls}>First Name *</label>
             <input value={form.firstName} onChange={e => set('firstName', e.target.value)} className={inputCls} autoFocus /></div>
@@ -79,7 +79,7 @@ export function AddEmployeeModal({ onClose, onSaved }: Props) {
             <option value="">Not set</option>
             {workerTypes.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
-          <p className="text-[10px] text-gray-400 mt-1">Decides which tasks they can be scheduled for.</p>
+          <p className="text-[10px] text-gray-500 mt-1">Decides which tasks they can be scheduled for.</p>
         </div>
         <div><label className={labelCls}>Department</label>
           <select value={form.departmentId} onChange={e => set('departmentId', e.target.value)} className={inputCls}>

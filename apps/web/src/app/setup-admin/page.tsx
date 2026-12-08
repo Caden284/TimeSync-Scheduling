@@ -48,7 +48,7 @@ export default function SetupAdminPage() {
 
   if (step === 'confirm_email') {
     return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
         <div className="text-center max-w-sm">
           <Mail size={48} className="text-indigo-400 mx-auto mb-4" />
           <h1 className="text-xl font-bold text-white mb-2">Confirm your email</h1>
@@ -67,7 +67,7 @@ export default function SetupAdminPage() {
 
   if (step === 'done') {
     return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+      <div className="min-h-screen bg-sidebar flex items-center justify-center">
         <div className="text-center">
           <CheckCircle size={48} className="text-green-400 mx-auto mb-4" />
           <h1 className="text-xl font-bold text-white mb-2">Admin account created!</h1>
@@ -78,7 +78,7 @@ export default function SetupAdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-8">
           <div className="h-12 w-12 rounded-2xl bg-indigo-600 flex items-center justify-center mb-4">
@@ -98,13 +98,13 @@ export default function SetupAdminPage() {
           <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4 space-y-3">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Organization</p>
             <div>
-              <label className="block text-xs text-gray-500 mb-1.5">Organization Name</label>
-              <input required value={form.orgName} onChange={e => update('orgName', e.target.value)}
+              <label htmlFor="setup-organization-name" className="block text-xs text-gray-400 mb-1.5">Organization Name</label>
+              <input id="setup-organization-name" required value={form.orgName} onChange={e => update('orgName', e.target.value)}
                 placeholder="Georgia State Library" className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1.5">Industry</label>
-              <select value={form.vertical} onChange={e => update('vertical', e.target.value)} className={inputCls}>
+              <label htmlFor="setup-industry" className="block text-xs text-gray-400 mb-1.5">Industry</label>
+              <select id="setup-industry" value={form.vertical} onChange={e => update('vertical', e.target.value)} className={inputCls}>
                 <option value="library">Library</option>
                 <option value="healthcare">Healthcare</option>
                 <option value="restaurant">Restaurant</option>
@@ -121,29 +121,29 @@ export default function SetupAdminPage() {
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Admin Account</p>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-gray-500 mb-1.5">First Name</label>
-                <input required value={form.firstName} onChange={e => update('firstName', e.target.value)}
+                <label htmlFor="setup-first-name" className="block text-xs text-gray-400 mb-1.5">First Name</label>
+                <input id="setup-first-name" required value={form.firstName} onChange={e => update('firstName', e.target.value)}
                   placeholder="Jane" className={inputCls} />
               </div>
               <div>
-                <label className="block text-xs text-gray-500 mb-1.5">Last Name</label>
-                <input required value={form.lastName} onChange={e => update('lastName', e.target.value)}
+                <label htmlFor="setup-last-name" className="block text-xs text-gray-400 mb-1.5">Last Name</label>
+                <input id="setup-last-name" required value={form.lastName} onChange={e => update('lastName', e.target.value)}
                   placeholder="Smith" className={inputCls} />
               </div>
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1.5">Email</label>
-              <input type="email" required value={form.email} onChange={e => update('email', e.target.value)}
+              <label htmlFor="setup-email" className="block text-xs text-gray-400 mb-1.5">Email</label>
+              <input id="setup-email" type="email" required value={form.email} onChange={e => update('email', e.target.value)}
                 placeholder="admin@library.org" className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1.5">Password (min 8 chars)</label>
-              <input type="password" required value={form.password} onChange={e => update('password', e.target.value)}
+              <label htmlFor="setup-password-min-chars" className="block text-xs text-gray-400 mb-1.5">Password (min 8 chars)</label>
+              <input id="setup-password-min-chars" type="password" required value={form.password} onChange={e => update('password', e.target.value)}
                 placeholder="••••••••" className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1.5">Confirm Password</label>
-              <input type="password" required value={form.confirmPassword} onChange={e => update('confirmPassword', e.target.value)}
+              <label htmlFor="setup-confirm-password" className="block text-xs text-gray-400 mb-1.5">Confirm Password</label>
+              <input id="setup-confirm-password" type="password" required value={form.confirmPassword} onChange={e => update('confirmPassword', e.target.value)}
                 placeholder="••••••••" className={inputCls} />
             </div>
           </div>

@@ -181,3 +181,67 @@ export function GiveAwayModal({ shift, onClose, onSubmit }: {
     </Modal>
   );
 }
+
+// Offer to trade one of your shifts for a coworker's. The manager approves
+// it; until then everyone keeps the shift they have.
+export function SwapModal({ shift, options, myId, onClose, onSubmit }: {
+  shift: any;
+  options: any[];           // published shifts in the same week, from the org
+  myId: string;
+  onClose: () => void;
+  onSubmit: (d: { swapShiftId: string; swapEmployeeId: string; note?: string }) => Promise<void>;
+}) {
+  const [pick, setPick] = useState('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  // One choice per coworker per shift they're on.
+  const choices = options
+    .filter(s => s.id !== shift.id && !(s.assignedEmployeeIds ?? []).includes(myId))
+    .flatMap(s => (s.assignedEmployeeIds ?? []).map((id: string, i: number) => ({
+      key: `${s.id}:${id}`, shift: s, employeeId: id, name: s.assignedEmployeeNames?.[i] ?? 'Coworker',
+    })))
+    .sort((a, b) => (a.shift.date + a.shift.startTime).localeCompare(b.shift.date + b.shift.startTime));
+
+  async function submit() {
+    const c = choices.find(x => x.key === pick);
+    if (!c) { setError('Choose the shift you want to take.'); return; }
+    setSaving(true); setError('');
+    try { await onSubmit({ swapShiftId: c.shift.id, swapEmployeeId: c.employeeId, note: note.trim() || undefined }); }
+    catch (e: any) { setError(e?.message?.includes('duplicate') ? 'You already have a pending request for this shift.' : e?.message ?? 'Could not send the request.'); setSaving(false); }
+  }
+
+  return (
+    <Modal title="Swap this shift" subtitle={`${shift.title ?? 'Shift'} · ${format(parseISODate(shift.date), 'EEE MMM d')} ${shift.startTime.slice(0, 5)}–${shift.endTime.slice(0, 5)}`}
+      onClose={onClose}
+      footer={<>
+        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" size="sm" onClick={submit} loading={saving} disabled={!choices.length}>Send request</Button>
+      </>}>
+      <div className="space-y-3 text-gray-900">
+        {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        <p className="text-sm text-gray-600">Pick a coworker&apos;s shift to trade for. Your manager approves the swap; until then you both keep your shifts.</p>
+        {choices.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-sm text-gray-500">No coworker shifts to swap with this week.</p>
+        ) : (
+          <div>
+            <label className={labelCls} htmlFor="swap-pick">Take this shift instead</label>
+            <select id="swap-pick" value={pick} onChange={e => setPick(e.target.value)} className={inputCls}>
+              <option value="">Choose a shift…</option>
+              {choices.map(c => (
+                <option key={c.key} value={c.key}>
+                  {format(parseISODate(c.shift.date), 'EEE MMM d')} · {c.shift.startTime.slice(0, 5)}–{c.shift.endTime.slice(0, 5)} · {c.shift.title ?? 'Shift'} ({c.name})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div>
+          <label className={labelCls} htmlFor="swap-note">Note (optional)</label>
+          <textarea id="swap-note" value={note} rows={2} onChange={e => setNote(e.target.value)} className={inputCls + ' resize-none'} />
+        </div>
+      </div>
+    </Modal>
+  );
+}

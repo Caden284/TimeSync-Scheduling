@@ -7,14 +7,14 @@ import { ChevronLeft, ChevronRight, Zap, LogOut, Clock, MapPin, Users, Plane, Ca
 import { useAuth } from '@/context/auth-context';
 import {
   getShifts, getMyTimeOffRequests, createTimeOffRequest, getEmployee, setMyAvailability,
-  getMyShiftRequests, requestShiftDrop, cancelShiftRequest,
+  getMyShiftRequests, requestShiftDrop, requestShiftSwap, cancelShiftRequest,
 } from '@/lib/db';
-import { OpenShiftsCard, CalendarFeedCard, GiveAwayModal } from '@/components/my-schedule/staff-cards';
+import { OpenShiftsCard, CalendarFeedCard, GiveAwayModal, SwapModal } from '@/components/my-schedule/staff-cards';
 import { todayISO, toISODate, parseISODate, weekRange, addDaysISO } from '@/lib/dates';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { Modal, inputCls, labelCls } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { cn, formatTime } from '@/lib/utils';
 import { useOrgData } from '@/lib/org-data';
 import { hoursByEmployee } from '@/lib/scheduling';
 import { AvailabilityEditor } from '@/components/employees/availability-editor';
@@ -33,6 +33,10 @@ export default function MySchedulePage() {
   const { taskTypes } = useOrgData();
   const [weekBase, setWeekBase] = useState(todayISO());
   const [shifts, setShifts] = useState<any[]>([]);
+  const [weekShifts, setWeekShifts] = useState<any[]>([]);   // everyone's, for swaps
+  const [mode, setMode] = useState<'week' | 'day'>('week');
+  const [selectedDay, setSelectedDay] = useState(todayISO());
+  const [swapping, setSwapping] = useState<any | null>(null);
   const [fetching, setFetching] = useState(true);
   const [requests, setRequests] = useState<any[]>([]);
   const [showTimeOff, setShowTimeOff] = useState(false);
@@ -48,8 +52,16 @@ export default function MySchedulePage() {
   // Notification links open a specific week: /my-schedule?week=yyyy-MM-dd
   useEffect(() => {
     const w = new URLSearchParams(window.location.search).get('week');
-    if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekBase(w);
+    if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) { setWeekBase(w); setSelectedDay(w); }
   }, []);
+
+  // Keep the selected day inside the week shown.
+  useEffect(() => {
+    if (selectedDay < week.start || selectedDay > week.end) {
+      const t = todayISO();
+      setSelectedDay(t >= week.start && t <= week.end ? t : week.start);
+    }
+  }, [week.start, week.end]);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login');
@@ -60,8 +72,8 @@ export default function MySchedulePage() {
     setFetching(true);
     // Staff only receive shifts from published weeks (enforced by the database).
     getShifts(profile.orgId, week.start, week.end)
-      .then(rows => setShifts(rows.filter((s: any) => s.assignedEmployeeIds?.includes(employeeId))))
-      .catch(() => setShifts([]))
+      .then(rows => { setWeekShifts(rows); setShifts(rows.filter((s: any) => s.assignedEmployeeIds?.includes(employeeId))); })
+      .catch(() => { setWeekShifts([]); setShifts([]); })
       .finally(() => setFetching(false));
   }, [profile?.orgId, employeeId, week.start, reloadTick]);
 
@@ -82,9 +94,22 @@ export default function MySchedulePage() {
   const totalHours = employeeId ? hoursByEmployee(shifts, taskTypes, week.start, week.end).get(employeeId) ?? 0 : 0;
   const today = todayISO();
   const upcomingRequests = requests.filter(r => r.endDate >= today);
+  const myName = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim() || profile?.email || '';
+  const visibleDays = mode === 'day' ? [selectedDay] : days;
+
+  // Day mode steps a day at a time (moving the week along when needed).
+  function step(dir: 1 | -1) {
+    if (mode === 'week') {
+      setWeekBase(toISODate((dir > 0 ? addWeeks : subWeeks)(parseISODate(weekBase), 1)));
+      return;
+    }
+    const next = addDaysISO(selectedDay, dir);
+    setSelectedDay(next);
+    if (next < week.start || next > week.end) setWeekBase(next);
+  }
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white flex flex-col">
+    <div className="min-h-screen bg-sidebar text-white flex flex-col">
       <header className="border-b border-gray-800 px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-8 w-8 shrink-0 rounded-lg bg-indigo-600 flex items-center justify-center">
@@ -123,17 +148,29 @@ export default function MySchedulePage() {
       ) : (
         <>
           <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-800">
-            <button onClick={() => setWeekBase(toISODate(subWeeks(parseISODate(weekBase), 1)))} aria-label="Previous week"
+            <button onClick={() => step(-1)} aria-label={mode === 'day' ? 'Previous day' : 'Previous week'}
               className="p-2 rounded-lg hover:bg-gray-800 text-gray-400 hover:text-white transition-colors">
               <ChevronLeft size={18} />
             </button>
             <div className="text-center">
-              <p className="text-sm font-semibold text-white">{weekLabel}</p>
-              <p className="text-xs text-gray-500">
-                {shifts.length} shift{shifts.length !== 1 ? 's' : ''} · {Number.isInteger(totalHours) ? totalHours : totalHours.toFixed(1)}h
+              <p className="text-sm font-semibold text-white">
+                {mode === 'day' ? format(parseISODate(selectedDay), 'EEEE, MMM d') : weekLabel}
+                {mode === 'day' && selectedDay === today && <span className="ml-2 rounded-full bg-indigo-500/25 px-2 py-0.5 text-[11px] font-semibold text-indigo-200">Today</span>}
               </p>
+              <p className="text-xs text-gray-400">
+                {shifts.length} shift{shifts.length !== 1 ? 's' : ''} this week · {Number.isInteger(totalHours) ? totalHours : totalHours.toFixed(1)}h
+              </p>
+              <div role="tablist" aria-label="View" className="mt-2 inline-flex rounded-lg bg-gray-800 p-0.5">
+                {(['day', 'week'] as const).map(m => (
+                  <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
+                    className={cn('rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors',
+                      mode === m ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:text-white')}>
+                    {m}
+                  </button>
+                ))}
+              </div>
             </div>
-            <button onClick={() => setWeekBase(toISODate(addWeeks(parseISODate(weekBase), 1)))} aria-label="Next week"
+            <button onClick={() => step(1)} aria-label={mode === 'day' ? 'Next day' : 'Next week'}
               className="p-2 rounded-lg hover:bg-gray-800 text-gray-400 hover:text-white transition-colors">
               <ChevronRight size={18} />
             </button>
@@ -145,22 +182,36 @@ export default function MySchedulePage() {
                 <div className="h-6 w-6 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-7 gap-2 sm:gap-3">
-                {days.map((date, i) => {
+              <div className={cn('grid gap-2 sm:gap-3', mode === 'week' ? 'grid-cols-1 sm:grid-cols-7' : 'grid-cols-1 max-w-xl mx-auto w-full')}>
+                {visibleDays.map(date => {
                   const dayShifts = shifts.filter(s => s.date === date).sort((a, b) => a.startTime.localeCompare(b.startTime));
                   const isToday = date === today;
+                  const isSelected = date === selectedDay;
+                  const myLeave = requests.filter(r => r.status === 'approved' && r.startDate <= date && date <= r.endDate);
                   return (
-                    <div key={date} className={cn('sm:min-h-32 rounded-lg sm:rounded-none', 'flex sm:block gap-3 sm:gap-0 p-2 sm:p-0', dayShifts.length === 0 && 'hidden sm:block')}>
-                      <div className="w-12 sm:w-auto shrink-0 text-center sm:mb-2 sm:pb-2 sm:border-b border-gray-800">
-                        <p className="text-xs text-gray-500">{DAY_NAMES[i].slice(0, 3)}</p>
-                        <p className={cn('text-lg font-bold mt-0.5', isToday ? 'text-indigo-400' : 'text-white')}>{format(parseISODate(date), 'd')}</p>
-                      </div>
+                    <div key={date} className={cn('sm:min-h-32 rounded-lg', 'flex sm:block gap-3 sm:gap-0 p-2',
+                      mode === 'week' && dayShifts.length === 0 && !myLeave.length && !isToday && 'hidden sm:block',
+                      isToday && 'bg-indigo-500/10 ring-1 ring-indigo-500/40',
+                      mode === 'week' && isSelected && !isToday && 'ring-1 ring-gray-600')}>
+                      <button onClick={() => { setSelectedDay(date); setMode('day'); }}
+                        aria-label={`Show ${format(parseISODate(date), 'EEEE MMM d')}${isToday ? ' (today)' : ''}`}
+                        aria-current={isToday ? 'date' : undefined}
+                        className="w-12 sm:w-full shrink-0 text-center sm:mb-2 sm:pb-2 sm:border-b border-gray-800 rounded-md hover:bg-gray-800/60">
+                        <p className={cn('text-xs', isToday ? 'text-indigo-300 font-semibold' : 'text-gray-400')}>{isToday ? 'Today' : DAY_NAMES[parseISODate(date).getDay()].slice(0, 3)}</p>
+                        <p className={cn('text-lg font-bold mt-0.5', isToday ? 'text-indigo-300' : 'text-white')}>{format(parseISODate(date), 'd')}</p>
+                      </button>
                       <div className="flex-1 space-y-2">
+                        {myLeave.map(r => (
+                          <p key={r.id} className={cn('rounded-md px-2 py-1 text-xs', /sick/i.test(r.leaveType) ? 'bg-red-500/15 text-red-200' : 'bg-gray-700/60 text-gray-200')}>
+                            {r.leaveType}{r.startTime && r.endTime ? ` · ${formatTime(r.startTime)}–${formatTime(r.endTime)}` : ' · all day'}
+                          </p>
+                        ))}
                         {dayShifts.length === 0 ? (
-                          <p className="text-xs text-gray-700 text-center pt-2">–</p>
+                          <p className="text-xs text-gray-500 text-center pt-2">{mode === 'day' ? 'No shifts this day.' : '–'}</p>
                         ) : dayShifts.map(s => {
                           const coworkers = (s.assignedEmployeeNames ?? []).filter((_: string, idx: number) => s.assignedEmployeeIds[idx] !== employeeId);
                           const pendingDrop = dropRequests.find(r => r.shiftId === s.id && r.status === 'pending');
+                          const isSwap = pendingDrop?.kind === 'swap';
                           return (
                             <div key={s.id} className="rounded-lg p-2.5 text-xs" style={{ backgroundColor: (s.color ?? '#6366f1') + '25', borderLeft: `3px solid ${s.color ?? '#6366f1'}` }}>
                               <p className="font-semibold text-white truncate">{s.title ?? 'Shift'}</p>
@@ -175,14 +226,19 @@ export default function MySchedulePage() {
                               )}
                               {s.date >= today && (pendingDrop ? (
                                 <div className="mt-1.5 flex items-center gap-2">
-                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">Give-away requested</span>
+                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">{isSwap ? 'Swap requested' : 'Give-away requested'}</span>
                                   <button onClick={async () => { await cancelShiftRequest(pendingDrop.id).catch(() => {}); loadRequests(); }}
                                     className="text-gray-400 hover:text-white underline-offset-2 hover:underline">Cancel</button>
                                 </div>
                               ) : (
-                                <button onClick={() => setGivingAway(s)} className="mt-1.5 text-gray-400 hover:text-white underline-offset-2 hover:underline">
-                                  Give away…
-                                </button>
+                                <div className="mt-1.5 flex gap-3">
+                                  <button onClick={() => setGivingAway(s)} className="text-gray-300 hover:text-white underline-offset-2 hover:underline">
+                                    Give away…
+                                  </button>
+                                  <button onClick={() => setSwapping(s)} className="text-gray-300 hover:text-white underline-offset-2 hover:underline">
+                                    Swap…
+                                  </button>
+                                </div>
                               ))}
                             </div>
                           );
@@ -213,7 +269,7 @@ export default function MySchedulePage() {
                   <ul className="space-y-2">
                     {upcomingRequests.slice(0, 5).map(r => (
                       <li key={r.id} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-gray-300">{r.leaveType} · {format(parseISODate(r.startDate), 'MMM d')}{r.endDate !== r.startDate ? `–${format(parseISODate(r.endDate), 'MMM d')}` : ''}</span>
+                        <span className="text-gray-300">{r.leaveType} · {format(parseISODate(r.startDate), 'MMM d')}{r.endDate !== r.startDate ? `–${format(parseISODate(r.endDate), 'MMM d')}` : ''}{r.startTime && r.endTime ? ` · ${formatTime(r.startTime)}–${formatTime(r.endTime)}` : ''}</span>
                         <span className={cn('rounded-full px-2 py-0.5 capitalize', STATUS_STYLE[r.status])}>{r.status}</span>
                       </li>
                     ))}
@@ -259,6 +315,16 @@ export default function MySchedulePage() {
             loadRequests();
           }} />
       )}
+      {swapping && profile && employeeId && (
+        <SwapModal shift={swapping} myId={employeeId}
+          options={weekShifts.filter(s => s.date >= today)}
+          onClose={() => setSwapping(null)}
+          onSubmit={async d => {
+            await requestShiftSwap({ orgId: profile.orgId, shiftId: swapping.id, employeeId, employeeName: myName, ...d });
+            setSwapping(null);
+            loadRequests();
+          }} />
+      )}
       {showAvailability && employeeId && (
         <AvailabilityModal employeeId={employeeId} onClose={() => setShowAvailability(false)} />
       )}
@@ -268,18 +334,22 @@ export default function MySchedulePage() {
 
 function TimeOffModal({ onClose, onSubmit }: {
   onClose: () => void;
-  onSubmit: (d: { leaveType: string; startDate: string; endDate: string; reason?: string }) => Promise<void>;
+  onSubmit: (d: { leaveType: string; startDate: string; endDate: string; reason?: string; startTime?: string; endTime?: string }) => Promise<void>;
 }) {
-  const [form, setForm] = useState({ leaveType: 'Vacation', startDate: '', endDate: '', reason: '' });
+  const [form, setForm] = useState({ leaveType: 'Vacation', startDate: '', endDate: '', reason: '', partDay: false, startTime: '13:00', endTime: '17:00' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   async function submit() {
     if (!form.startDate || !form.endDate) { setError('Choose a start and end date.'); return; }
     if (form.endDate < form.startDate) { setError('The end date is before the start date.'); return; }
+    if (form.partDay && form.endTime <= form.startTime) { setError('The end time must be after the start time.'); return; }
     setSaving(true); setError('');
     try {
-      await onSubmit({ ...form, reason: form.reason || undefined });
+      await onSubmit({
+        leaveType: form.leaveType, startDate: form.startDate, endDate: form.endDate, reason: form.reason || undefined,
+        startTime: form.partDay ? form.startTime : undefined, endTime: form.partDay ? form.endTime : undefined,
+      });
     } catch (e: any) {
       setError(e?.message ?? 'Could not send the request.');
       setSaving(false);
@@ -312,6 +382,18 @@ function TimeOffModal({ onClose, onSubmit }: {
               onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} className={inputCls} />
           </div>
         </div>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" checked={form.partDay} onChange={e => setForm(f => ({ ...f, partDay: e.target.checked }))} className="rounded border-gray-300" />
+          Only part of the day
+        </label>
+        {form.partDay && (
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls}>Out from</label>
+              <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} className={inputCls} /></div>
+            <div><label className={labelCls}>Until</label>
+              <input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} className={inputCls} /></div>
+          </div>
+        )}
         <div>
           <label className={labelCls}>Note (optional)</label>
           <textarea value={form.reason} rows={2} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} className={inputCls + ' resize-none'} />

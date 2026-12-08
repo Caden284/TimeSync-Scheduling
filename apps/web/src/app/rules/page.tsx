@@ -107,7 +107,7 @@ export default function RulesPage() {
 
   return (
     <AuthGuard>
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar
@@ -124,7 +124,7 @@ export default function RulesPage() {
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto">
             {loading ? (
-              <div className="flex items-center justify-center h-full gap-2 text-gray-400">
+              <div className="flex items-center justify-center h-full gap-2 text-gray-500">
                 <Loader2 size={18} className="animate-spin" />
                 <span className="text-sm">Loading rules…</span>
               </div>
@@ -171,7 +171,7 @@ export default function RulesPage() {
                     <h2 className="text-base font-bold text-gray-900">{selected.name}</h2>
                     <p className="text-xs text-gray-500 mt-1">{selected.description}</p>
                   </div>
-                  <button onClick={() => setSelected(null)} aria-label="Close rule details" className="p-1 text-gray-400 hover:text-gray-600">✕</button>
+                  <button onClick={() => setSelected(null)} aria-label="Close rule details" className="p-1 text-gray-500 hover:text-gray-600">✕</button>
                 </div>
               </div>
 
@@ -305,7 +305,7 @@ function RuleGroup({
                   ? <Loader2 size={18} className="animate-spin" />
                   : rule.isEnabled ? <ToggleRight size={22} /> : <ToggleLeft size={22} />}
               </button>
-              <ChevronRight size={14} className="text-gray-400" />
+              <ChevronRight size={14} className="text-gray-500" />
             </div>
           </div>
         ))}
@@ -317,7 +317,7 @@ function RuleGroup({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">{title}</h3>
+      <h3 className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-2">{title}</h3>
       <div className="space-y-2">{children}</div>
     </div>
   );

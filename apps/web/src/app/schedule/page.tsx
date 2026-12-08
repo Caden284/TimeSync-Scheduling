@@ -8,7 +8,6 @@ import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { WeekView } from '@/components/calendar/week-view';
 import { DayView } from '@/components/calendar/day-view';
 import { MonthView } from '@/components/calendar/month-view';
-import { TimelineView } from '@/components/calendar/timeline-view';
 import { StaffTimelineView } from '@/components/calendar/staff-timeline-view';
 import { ShiftDetailPanel } from '@/components/calendar/shift-detail-panel';
 import { EditShiftModal } from '@/components/calendar/edit-shift-modal';
@@ -20,7 +19,8 @@ import { AuthGuard } from '@/components/auth/auth-guard';
 import { inDayPart, useAppStore, useCalendarStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { useOrgData } from '@/lib/org-data';
-import { getShifts, createShift, createShifts, updateShift, deleteShift, updateShiftSeries, deleteShiftSeries, getWeekSchedule, setWeekStatus, clearWeekAssignments, deleteWeekShifts } from '@/lib/db';
+import { getShifts, createShift, createShifts, updateShift, deleteShift, updateShiftSeries, deleteShiftSeries, getWeekSchedule, setWeekStatus, clearWeekAssignments, deleteWeekShifts, getApprovedTimeOff } from '@/lib/db';
+import type { CallOut } from '@/lib/callouts';
 import { rowToShift } from '@/lib/scheduling';
 import { generateFromPresets } from '@/lib/presets';
 import { toISODate, parseISODate, weekRange } from '@/lib/dates';
@@ -124,6 +124,7 @@ export default function SchedulePage() {
   const [reloadTick, setReloadTick] = useState(0);
   const [fillingPreset, setFillingPreset] = useState(false);
   const [showClear, setShowClear] = useState(false);
+  const [callOuts, setCallOuts] = useState<CallOut[]>([]);
 
   // The week the toolbar's Publish / Auto-Schedule act on.
   const week = weekRange(currentDate);
@@ -151,6 +152,17 @@ export default function SchedulePage() {
         setCachedShifts(rangeKey, []);
         addToast({ type: 'error', title: 'Failed to load shifts', message: 'Check your connection and try refreshing.' });
       });
+  }, [profile?.orgId, rangeKey, reloadTick]);
+
+  // Approved time off and sick call-outs in view, so the scheduler sees who
+  // is out and which shifts need cover.
+  useEffect(() => {
+    if (!profile?.orgId) return;
+    let live = true;
+    getApprovedTimeOff(profile.orgId, range.from, range.to)
+      .then(rows => { if (live) setCallOuts(rows as CallOut[]); })
+      .catch(() => { if (live) setCallOuts([]); });
+    return () => { live = false; };
   }, [profile?.orgId, rangeKey, reloadTick]);
 
   useEffect(() => {
@@ -230,6 +242,7 @@ export default function SchedulePage() {
       color: partial.color,
       notes: partial.notes,
       taskTypeId: partial.taskTypeId,
+      isEvent: partial.isEvent || undefined,
     };
     try {
       if (dates && dates.length > 1) {
@@ -237,7 +250,7 @@ export default function SchedulePage() {
         const seriesId = crypto.randomUUID();
         const n = await createShifts(dates.map(date => ({ ...fields, date, seriesId, taskTypeId: fields.taskTypeId || undefined })));
         refreshRange();
-        addToast({ type: 'success', title: `Created ${n} repeating shifts`, message: `${dates[0]} to ${dates[dates.length - 1]}` });
+        addToast({ type: 'success', title: fields.isEvent ? `Created ${n} event shifts` : `Created ${n} repeating shifts`, message: `${dates[0]} to ${dates[dates.length - 1]}` });
         return;
       }
       const doc = await createShift({ ...fields, date: dates?.[0] ?? fields.date });
@@ -351,11 +364,11 @@ export default function SchedulePage() {
   const q = nameQuery.trim().toLowerCase();
   const partShifts = shifts.filter(s => (dayPart === 'all' || inDayPart(dayPart, s.startTime, s.endTime))
     && (!q || (s.title ?? '').toLowerCase().includes(q)));
-  const viewProps = { shifts: partShifts, onShiftClick: (s: Shift) => { setSelectedShiftId(s.id); setModalMode(null); }, onCreateShift: handleCreateShift };
+  const viewProps = { shifts: partShifts, callOuts, onShiftClick: (s: Shift) => { setSelectedShiftId(s.id); setModalMode(null); }, onCreateShift: handleCreateShift };
 
   return (
     <AuthGuard>
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
 
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
@@ -396,10 +409,9 @@ export default function SchedulePage() {
               isPublishing={publishing}
             />
             <div className="flex-1 overflow-hidden">
-              {(view === 'week' || view === 'department' || view === 'role' || view === 'location') && <WeekView {...viewProps} />}
+              {view === 'week' && <WeekView {...viewProps} />}
               {view === 'day' && <DayView {...viewProps} />}
               {view === 'month' && <MonthView {...viewProps} />}
-              {view === 'timeline' && <TimelineView {...viewProps} />}
               {view === 'staff_timeline' && <StaffTimelineView shifts={shifts} onShiftClick={viewProps.onShiftClick} />}
             </div>
           </div>

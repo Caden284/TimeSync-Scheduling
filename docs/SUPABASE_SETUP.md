@@ -1,7 +1,6 @@
 # Running TimeSync on Supabase
 
-TimeSync's backend (auth + database) runs on Supabase. This replaces the earlier
-Appwrite setup. Everything you manage day to day — users, organizations, shifts,
+TimeSync's backend (auth + database) runs on Supabase. Everything you manage day to day — users, organizations, shifts,
 employees, rules — lives in the Supabase dashboard under **Table Editor** and
 **Authentication → Users**.
 
@@ -75,39 +74,6 @@ the caller: creating staff logins (`/api/admin/users`, admins only), open-shift 
 (`/api/shifts/open` and `/api/shifts/claim`, the signed-in employee only, with every rule
 re-checked), and personal calendar feeds (`/api/calendar/<token>`, only that employee's
 published shifts).
-
-You can remove the old `NEXT_PUBLIC_APPWRITE_*` and `APPWRITE_API_KEY` variables
-from Vercel once you've switched over.
-
-## 4. Copy existing data from Appwrite (optional, one time)
-
-If you have real data in Appwrite, copy it into the **empty** Supabase project after
-step 1. From the repository root:
-
-```bash
-npm install
-
-# Preview what will be copied — writes nothing
-APPWRITE_ENDPOINT=https://nyc.cloud.appwrite.io/v1 \
-APPWRITE_PROJECT_ID=<appwrite project id> \
-APPWRITE_API_KEY=<key with databases.read + users.read scopes> \
-SUPABASE_URL=https://<ref>.supabase.co \
-SUPABASE_SECRET_KEY=<secret key> \
-node scripts/migrate-appwrite-to-supabase.mjs --dry-run
-
-# Then run it for real (same variables, without --dry-run)
-```
-
-What it does:
-
-- Copies every collection into the matching table, giving each record a new UUID
-  and rewriting every cross-reference (shift → employee, template → season, …).
-- Recreates each Appwrite login that has a TimeSync profile. Users **keep their
-  existing password** — Appwrite's Argon2 hashes are imported directly. Any user
-  whose hash can't be imported gets a random temporary password, written to
-  `appwrite-migration-credentials.csv` (git-ignored; share it securely, then delete it).
-- Skips and reports records that point at nothing (for example shifts saved with the
-  placeholder org id `local`).
 
 ## Managing users by hand (SQL Editor)
 

@@ -141,7 +141,7 @@ export function StaffTimelineView({ shifts, onShiftClick, preload }: Props) {
           emp, shifts: shown, personMatch, dayHours, weekHours, issues,
           target: hoursTarget(emp, ctx.rules), regular: hasRegularHours(emp),
           band: band?.start && band?.end ? band : null,
-          unavailable: (override && !override.isAvailable) || !!off ? (off ? `Time off (${off.leaveType ?? 'leave'})` : 'Unavailable') : null,
+          unavailable: (override && !override.isAvailable) || !!off ? (off ? `${off.leaveType ?? 'Time off'}${off.startTime && off.endTime ? ` ${off.startTime.slice(0, 5)}–${off.endTime.slice(0, 5)}` : ''}` : 'Unavailable') : null,
         };
       })
       .filter(r => !query || r.personMatch || r.shifts.length > 0)

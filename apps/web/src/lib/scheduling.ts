@@ -1,7 +1,8 @@
 'use client';
 
 import type { Shift, ShiftAssignment, EmployeeSummary } from '@/types';
-import { getShifts, getEmployees, getRules, getTimeOffInRange, getAvailabilityOverrides, getTaskTypes, getWorkerTypes } from './db';
+import { getShifts, getEmployees, getRules, getTimeOffInRange, getAvailabilityOverrides, getTaskTypes, getWorkerTypes, getSeasons, getSeasonHours } from './db';
+import { seasonFor, withSeasonHours } from './season-hours';
 import { addDaysISO } from './dates';
 import { generateColor } from './utils';
 import { hoursByPerson, shiftHours, workHours, type EngineContext, type EngineEmployee, type EngineShift, type EngineTaskType } from './rule-engine';
@@ -59,6 +60,7 @@ export function rowToShift(doc: any, employeeColors?: Map<string, string>): Shif
     assignedEmployeeNames: names,
     taskTypeId: doc.taskTypeId ?? undefined,
     seriesId: doc.seriesId ?? undefined,
+    isEvent: doc.isEvent ?? false,
     preferredEmployeeIds: doc.preferredEmployeeIds ?? [],
     metadata: {},
     createdAt: doc.createdAt,
@@ -108,7 +110,7 @@ export function toEngineEmployee(e: any): EngineEmployee {
 export async function loadSchedulingContext(orgId: string, from: string, to: string) {
   const wFrom = addDaysISO(from, -7);
   const wTo = addDaysISO(to, 7);
-  const [shiftRows, employees, rules, timeOff, overrides, taskTypes, workerTypes] = await Promise.all([
+  const [shiftRows, usualEmployees, rules, timeOff, overrides, taskTypes, workerTypes, seasons, seasonHours] = await Promise.all([
     getShifts(orgId, wFrom, wTo),
     getEmployees(orgId),
     getRules(orgId),
@@ -116,16 +118,21 @@ export async function loadSchedulingContext(orgId: string, from: string, to: str
     getAvailabilityOverrides(orgId, wFrom, wTo),
     getTaskTypes(orgId).catch(() => []),
     getWorkerTypes(orgId).catch(() => []),
+    getSeasons(orgId).catch(() => []),
+    getSeasonHours(orgId).catch(() => []),
   ]);
+  // Hours for the season the range starts in (e.g. intersession availability).
+  const season = seasonFor(seasons, from);
+  const employees = withSeasonHours(usualEmployees, seasonHours, season?.id);
   const ctx: EngineContext = {
     shifts: shiftRows.map(toEngineShift),
-    timeOff: timeOff.map((t: any) => ({ employeeId: t.employeeId, startDate: t.startDate, endDate: t.endDate, status: t.status, leaveType: t.leaveType })),
+    timeOff: timeOff.map((t: any) => ({ employeeId: t.employeeId, startDate: t.startDate, endDate: t.endDate, status: t.status, leaveType: t.leaveType, startTime: t.startTime, endTime: t.endTime })),
     overrides: overrides.map((o: any) => ({ employeeId: o.employeeId, date: o.date, isAvailable: o.isAvailable, altStartTime: o.altStartTime, altEndTime: o.altEndTime, reason: o.reason })),
     rules: rules.map(r => ({ ...r, constraintType: r.constraintType })),
     taskTypes,
     workerTypes,
   };
-  return { ctx, employees, engineEmployees: employees.map(toEngineEmployee) };
+  return { ctx, employees, engineEmployees: employees.map(toEngineEmployee), season };
 }
 
 // Paid hours a shift puts on the schedule: its paid length (meal breaks of 30

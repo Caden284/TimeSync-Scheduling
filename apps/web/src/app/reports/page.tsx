@@ -8,9 +8,13 @@ import { useAppStore } from '@/store';
 import { useAuth } from '@/context/auth-context';
 import { getEmployees, getShifts, getTimeOffRequests, getDepartments } from '@/lib/db';
 import { useOrgData } from '@/lib/org-data';
-import { assignedPaidHours, hoursByEmployee } from '@/lib/scheduling';
+import { hoursByEmployee } from '@/lib/scheduling';
 import { regularWeekHours } from '@/lib/rule-engine';
-import { Download, FileText, BarChart3, Users, Clock, Shield, TrendingUp, AlertCircle } from 'lucide-react';
+import { Download, FileText, BarChart3, Users, Clock, Shield, TrendingUp, AlertCircle, Loader2 } from 'lucide-react';
+import { ReportsOverview } from '@/components/reports/overview';
+import { workHours } from '@/lib/rule-engine';
+import { toEngineShift } from '@/lib/scheduling';
+import { cn } from '@/lib/utils';
 import { CopilotPanel } from '@/components/copilot/copilot-panel';
 import { AuthGuard } from '@/components/auth/auth-guard';
 import { format, subWeeks, startOfWeek, endOfWeek, addDays } from 'date-fns';
@@ -34,6 +38,7 @@ export default function ReportsPage() {
   const [timeOff, setTimeOff] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'overview' | 'downloads'>('overview');
 
   useEffect(() => {
     if (!profile?.orgId) return;
@@ -56,9 +61,9 @@ export default function ReportsPage() {
       .finally(() => setLoading(false));
   }, [profile?.orgId]);
 
-  const avgPayRate = employees.length > 0
-    ? employees.reduce((s, e) => s + (parseFloat(e.payRate ?? '0') || 0), 0) / employees.length
-    : 0;
+  // Cost uses each person's own pay rate.
+  const rateOf = (id: string) => parseFloat(employees.find(e => e.id === id)?.payRate ?? '0') || 0;
+  const hasRates = employees.some(e => parseFloat(e.payRate ?? '0') > 0);
 
   async function handleGenerate(reportId: string) {
     if (employees.length === 0 && shifts.length === 0) {
@@ -98,14 +103,16 @@ export default function ReportsPage() {
         for (const s of shifts.filter(s => (s.assignedEmployeeIds ?? []).length)) {
           const key = s.departmentName ?? 'Unassigned';
           if (!deptMap[key]) deptMap[key] = { name: key, shifts: 0, hours: 0, cost: 0 };
-          const h = assignedPaidHours(s, taskTypes);
+          const each = workHours({ taskTypes }, toEngineShift(s));
           deptMap[key].shifts += 1;
-          deptMap[key].hours  += h;
-          deptMap[key].cost   += h * avgPayRate;
+          for (const id of s.assignedEmployeeIds) {
+            deptMap[key].hours += each;
+            deptMap[key].cost  += each * rateOf(id);
+          }
         }
         const rows = Object.values(deptMap).map(d => [
           d.name, String(d.shifts), d.hours.toFixed(1),
-          avgPayRate > 0 ? `$${d.cost.toFixed(2)}` : '—',
+          hasRates ? `$${d.cost.toFixed(2)}` : '—',
         ]);
         downloadCSV(`labor-cost-${today}.csv`,
           ['Department', 'Filled Shifts', 'Scheduled Hours', 'Est. Labor Cost'],
@@ -192,7 +199,7 @@ export default function ReportsPage() {
       id: 'labor-cost',
       icon: <BarChart3 size={18} className="text-indigo-600" />,
       title: 'Labor Cost by Department',
-      description: 'Scheduled hours and estimated labor cost grouped by department, based on average pay rate.',
+      description: 'Scheduled hours and estimated labor cost grouped by department, using each person\'s pay rate.',
       format: 'CSV',
       count: `${shifts.filter(s => !s.isOpen).length} filled shifts`,
     },
@@ -232,12 +239,21 @@ export default function ReportsPage() {
 
   return (
     <AuthGuard>
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <Topbar title="Reports" subtitle="Download live reports from your real data" />
+        <Topbar title="Reports" subtitle="Trends and downloads from your live data" />
         <div className="flex flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+            <div role="tablist" aria-label="Reports" className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+              {([['overview', 'Overview'], ['downloads', 'Downloads']] as const).map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                  className={cn('px-3 py-1.5 rounded-md text-xs font-semibold transition-colors',
+                    tab === id ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:text-gray-900')}>
+                  {label}
+                </button>
+              ))}
+            </div>
 
             {!loading && !hasData && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
@@ -249,24 +265,11 @@ export default function ReportsPage() {
               </div>
             )}
 
-            {/* Data summary row */}
-            {!loading && (
-              <div className="grid grid-cols-4 gap-4">
-                {[
-                  { label: 'Employees',     value: employees.length },
-                  { label: 'Total Shifts',  value: shifts.length },
-                  { label: 'Filled Shifts', value: shifts.filter(s => !s.isOpen).length },
-                  { label: 'Time-Off Reqs', value: timeOff.length },
-                ].map(s => (
-                  <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4 text-center">
-                    <p className="text-2xl font-bold text-gray-900">{s.value}</p>
-                    <p className="text-xs text-gray-500 mt-1">{s.label}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Report cards */}
+            {loading ? (
+              <div className="flex justify-center py-16"><Loader2 size={22} className="animate-spin text-indigo-500" /></div>
+            ) : tab === 'overview' ? (
+              hasData && <ReportsOverview employees={employees} shifts={shifts} timeOff={timeOff} taskTypes={taskTypes} />
+            ) : (
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-3">Available Reports</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -278,10 +281,10 @@ export default function ReportsPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <h3 className="text-sm font-semibold text-gray-900">{report.title}</h3>
-                        <p className="text-[10px] text-gray-400">{loading ? 'Loading…' : report.count} · {report.format}</p>
+                        <p className="text-[11px] text-gray-500">{loading ? 'Loading…' : report.count} · {report.format}</p>
                       </div>
                     </div>
-                    <p className="text-xs text-gray-500 leading-relaxed flex-1 mb-4">{report.description}</p>
+                    <p className="text-xs text-gray-600 leading-relaxed flex-1 mb-4">{report.description}</p>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -297,47 +300,7 @@ export default function ReportsPage() {
                 ))}
               </div>
             </div>
-
-            {/* Employee quick view */}
-            {employees.length > 0 && (
-              <div className="bg-white rounded-xl border border-gray-200 p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-sm font-semibold text-gray-900">Employee Roster Preview</h2>
-                  <Button variant="secondary" size="sm" className="text-xs" leftIcon={<Download size={12} />}
-                    onClick={() => handleGenerate('headcount')} loading={generating === 'headcount'}>
-                    Download Full Roster
-                  </Button>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-100">
-                        {['Name', 'Email', 'Type', 'Department', 'Pay Rate'].map(h => (
-                          <th key={h} className="text-left py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {employees.slice(0, 10).map(e => (
-                        <tr key={e.id} className="hover:bg-gray-50/50">
-                          <td className="py-2.5 px-3 font-medium text-gray-900">{e.firstName} {e.lastName}</td>
-                          <td className="py-2.5 px-3 text-gray-600">{e.email || '—'}</td>
-                          <td className="py-2.5 px-3 text-gray-600 capitalize">{(e.employmentType ?? '').replace('_', '-')}</td>
-                          <td className="py-2.5 px-3 text-gray-600">{e.departmentName || '—'}</td>
-                          <td className="py-2.5 px-3 text-gray-700">{e.payRate ? `$${parseFloat(e.payRate).toFixed(2)}/hr` : '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {employees.length > 10 && (
-                    <p className="text-xs text-gray-400 text-center py-3">
-                      Showing 10 of {employees.length} employees — download for the full list
-                    </p>
-                  )}
-                </div>
-              </div>
             )}
-
           </div>
           {copilotOpen && <CopilotPanel />}
         </div>

@@ -3,14 +3,15 @@
 import { cn, getContrastColor } from '@/lib/utils';
 import { useAppStore } from '@/store';
 import { useOrgData } from '@/lib/org-data';
+import { resolveTheme } from '@/lib/themes';
 import { useAuth } from '@/context/auth-context';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import {
-  Calendar, Users, ShieldCheck, BarChart3, MessageSquareMore,
-  Settings, ChevronLeft, ChevronRight, Zap, Clock, FileText,
-  Globe, LogOut, Layers, GraduationCap, CalendarDays,
+  Calendar, Users, ShieldCheck,
+  Settings, ChevronLeft, ChevronRight, Zap, Clock, BarChart3,
+  LogOut, Layers, GraduationCap, CalendarDays,
 } from 'lucide-react';
 
 // `roles`: who sees the link (admins see everything).
@@ -20,12 +21,9 @@ const navItems: { href: string; label: string; icon: typeof Calendar; section: s
   { href: '/seasons',   label: 'Seasons',     icon: Layers,            section: 'main' },
   { href: '/employees', label: 'Employees',   icon: Users,             section: 'main' },
   { href: '/rules',     label: 'Rule Engine', icon: ShieldCheck,       section: 'main' },
-  { href: '/analytics', label: 'Analytics',   icon: BarChart3,         section: 'main' },
-  { href: '/copilot',   label: 'AI Copilot',  icon: MessageSquareMore, section: 'main' },
   { href: '/time-off',  label: 'Time Off',    icon: Clock,             section: 'secondary', roles: ['supervisor'] },
   { href: '/my-schedule', label: 'My Schedule', icon: CalendarDays,    section: 'secondary', roles: ['supervisor'] },
-  { href: '/reports',   label: 'Reports',     icon: FileText,          section: 'secondary' },
-  { href: '/locations', label: 'Locations',   icon: Globe,             section: 'secondary' },
+  { href: '/reports',   label: 'Reports',     icon: BarChart3,         section: 'main' },
 ];
 
 export function Sidebar() {
@@ -48,6 +46,7 @@ export function Sidebar() {
   const { org } = useOrgData();
   const orgName = org?.name ?? 'TimeSync';
   const orgColor = org?.primaryColor ?? '#6366f1';
+  const theme = resolveTheme(org?.theme);
   const orgInitials = org?.logoInitials || orgName.slice(0, 2).toUpperCase();
   const userInitials = profile
     ? `${profile.firstName?.[0] ?? ''}${profile.lastName?.[0] ?? ''}` || profile.email?.[0]?.toUpperCase() || '?'
@@ -66,7 +65,7 @@ export function Sidebar() {
       <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
     )}
     <aside id="app-sidebar" aria-label="Main navigation" className={cn(
-      'flex flex-col bg-gray-950 text-gray-300 transition-all duration-200 ease-in-out h-screen border-r border-gray-800',
+      'flex flex-col bg-sidebar text-gray-300 transition-all duration-200 ease-in-out h-screen border-r border-gray-800',
       'fixed inset-y-0 left-0 z-50 md:sticky md:top-0 md:z-30 md:translate-x-0',
       mobileNavOpen ? 'translate-x-0' : '-translate-x-full',
       sidebarCollapsed ? 'w-16' : 'w-60'
@@ -80,7 +79,7 @@ export function Sidebar() {
         {!sidebarCollapsed && (
           <div className="overflow-hidden">
             <p className="text-sm font-bold text-white leading-none truncate max-w-[140px]">{orgName}</p>
-            <p className="text-xs text-gray-500 mt-0.5">TimeSync</p>
+            <p className="text-xs text-gray-400 mt-0.5 truncate" title={`${theme.name} theme`}>TimeSync · {theme.emoji} {theme.name}</p>
           </div>
         )}
       </div>
@@ -108,9 +107,6 @@ export function Sidebar() {
                 >
                   <Icon size={18} className="shrink-0" />
                   {!sidebarCollapsed && <span>{item.label}</span>}
-                  {!sidebarCollapsed && item.href === '/copilot' && (
-                    <span className="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">AI</span>
-                  )}
                 </Link>
               );
             })}

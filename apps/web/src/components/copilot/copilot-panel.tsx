@@ -176,7 +176,7 @@ export function CopilotPanel({ onScheduleChanged }: { onScheduleChanged?: () => 
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-2">Try asking…</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-2">Try asking…</p>
               <div className="space-y-1.5">
                 {SUGGESTED_PROMPTS.slice(0, 5).map(prompt => (
                   <button key={prompt} onClick={() => handleSend(prompt)}
@@ -225,12 +225,12 @@ export function CopilotPanel({ onScheduleChanged }: { onScheduleChanged?: () => 
           ) : (
             <button onClick={() => handleSend()} disabled={!input.trim()} aria-label="Send message"
               className={cn('h-7 w-7 rounded-lg flex items-center justify-center transition-all shrink-0',
-                input.trim() ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-gray-200 text-gray-400 cursor-not-allowed')}>
+                input.trim() ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-gray-200 text-gray-500 cursor-not-allowed')}>
               <Send size={12} />
             </button>
           )}
         </div>
-        <p className="text-[9px] text-gray-400 mt-1.5 text-center">
+        <p className="text-[9px] text-gray-500 mt-1.5 text-center">
           AI may make mistakes. Always verify scheduling decisions.
         </p>
       </div>

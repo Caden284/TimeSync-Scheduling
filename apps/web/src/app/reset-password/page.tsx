@@ -58,7 +58,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
           <div className="h-12 w-12 rounded-2xl bg-indigo-600 flex items-center justify-center mb-4 shadow-lg shadow-indigo-600/30">
@@ -104,9 +104,9 @@ export default function ResetPasswordPage() {
               </div>
             )}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5">New password (min 8 chars)</label>
+              <label htmlFor="reset-new-password-min-chars" className="block text-xs font-semibold text-gray-400 mb-1.5">New password (min 8 chars)</label>
               <div className="relative">
-                <input type={showPw ? 'text' : 'password'} required autoFocus value={password}
+                <input id="reset-new-password-min-chars" type={showPw ? 'text' : 'password'} required autoFocus value={password}
                   onChange={e => setPassword(e.target.value)} placeholder="••••••••" className={inputCls + ' pr-11'} />
                 <button type="button" onClick={() => setShowPw(p => !p)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors">
@@ -115,8 +115,8 @@ export default function ResetPasswordPage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5">Confirm new password</label>
-              <input type={showPw ? 'text' : 'password'} required value={confirm}
+              <label htmlFor="reset-confirm-new-password" className="block text-xs font-semibold text-gray-400 mb-1.5">Confirm new password</label>
+              <input id="reset-confirm-new-password" type={showPw ? 'text' : 'password'} required value={confirm}
                 onChange={e => setConfirm(e.target.value)} placeholder="••••••••" className={inputCls} />
             </div>
             <button type="submit" disabled={saving}
